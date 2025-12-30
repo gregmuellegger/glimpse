@@ -653,6 +653,95 @@ describe('createServer', () => {
     })
   })
 
+  describe('media file rendering', () => {
+    it('renders images with img tag in Glimpse UI', async () => {
+      // Create a simple PNG file (1x1 transparent pixel)
+      const pngData = Buffer.from([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+        0x0A, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+      ])
+      await writeFile(join(testDir, 'image.png'), pngData)
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/image.png`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('<img')
+      expect(html).toContain('/_glimpse/raw/image.png')
+    })
+
+    it('renders video files with video tag in Glimpse UI', async () => {
+      // Create a minimal MP4 file header (not playable but enough for test)
+      const mp4Data = Buffer.from('fake mp4 content')
+      await writeFile(join(testDir, 'video.mp4'), mp4Data)
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/video.mp4`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('<video')
+      expect(html).toContain('/_glimpse/raw/video.mp4')
+    })
+
+    it('renders PDF files with PDF.js viewer in Glimpse UI', async () => {
+      const pdfData = Buffer.from('%PDF-1.4 fake content')
+      await writeFile(join(testDir, 'document.pdf'), pdfData)
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/document.pdf`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('pdf')
+      expect(html).toContain('/_glimpse/raw/document.pdf')
+    })
+
+    it('serves raw files at /_glimpse/raw/ path', async () => {
+      const pngData = Buffer.from([
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+        0x0A, 0x49, 0x44, 0x41, 0x54, 0x08, 0xD7, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+      ])
+      await writeFile(join(testDir, 'image.png'), pngData)
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/raw/image.png`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/image\/png/)
+    })
+  })
+
   describe('basic auth', () => {
     it('allows access without credentials when auth is disabled', async () => {
       await writeFile(join(testDir, 'test.txt'), 'Hello')

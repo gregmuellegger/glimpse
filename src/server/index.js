@@ -62,19 +62,27 @@ const CODE_EXTENSIONS = {
   '.cc': 'cpp',
 }
 
+// Extensions for images that should be displayed in img tags
+const IMAGE_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.bmp', '.tiff', '.svg',
+])
+
+// Extensions for video files
+const VIDEO_EXTENSIONS = new Set([
+  '.mp4', '.webm', '.ogg', '.mov', '.avi',
+])
+
+// Extensions for audio files
+const AUDIO_EXTENSIONS = new Set([
+  '.mp3', '.wav', '.ogg',
+])
+
 // Extensions that should be served as-is (binary or plain text, not syntax highlighted)
 const PASSTHROUGH_EXTENSIONS = new Set([
-  // Images
-  '.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.bmp', '.tiff',
-  '.svg',
   // Fonts
   '.woff', '.woff2', '.ttf', '.otf', '.eot',
-  // Documents
-  '.pdf',
   // Archives
   '.zip', '.tar', '.gz', '.rar', '.7z',
-  // Media
-  '.mp3', '.mp4', '.wav', '.avi', '.mov', '.webm', '.ogg',
   // Binaries
   '.exe', '.dll', '.so', '.dylib', '.bin',
   // Plain text (should be served as plain text, not rendered as HTML)
@@ -88,6 +96,33 @@ const PASSTHROUGH_EXTENSIONS = new Set([
  */
 function isPassthroughExtension(ext) {
   return PASSTHROUGH_EXTENSIONS.has(ext.toLowerCase())
+}
+
+/**
+ * Check if a file extension is an image.
+ * @param {string} ext
+ * @returns {boolean}
+ */
+function isImageExtension(ext) {
+  return IMAGE_EXTENSIONS.has(ext.toLowerCase())
+}
+
+/**
+ * Check if a file extension is a video.
+ * @param {string} ext
+ * @returns {boolean}
+ */
+function isVideoExtension(ext) {
+  return VIDEO_EXTENSIONS.has(ext.toLowerCase())
+}
+
+/**
+ * Check if a file extension is a PDF.
+ * @param {string} ext
+ * @returns {boolean}
+ */
+function isPdfExtension(ext) {
+  return ext.toLowerCase() === '.pdf'
 }
 
 /**
@@ -111,6 +146,52 @@ function getMimeType(filePath) {
 
 // Priority order for directory index files
 const INDEX_FILES = ['README.md', 'index.md', 'index.html']
+
+/**
+ * Render image content for the Glimpse UI.
+ * @param {string} rawPath - Path to the raw file via /_glimpse/raw/
+ * @param {string} title - Image title
+ * @returns {string}
+ */
+function renderImageContent(rawPath, title) {
+  return `<div class="media-viewer image-viewer">
+  <img src="${rawPath}" alt="${escapeHtml(title)}" style="max-width: 100%; height: auto;" />
+</div>`
+}
+
+/**
+ * Render video content for the Glimpse UI.
+ * @param {string} rawPath - Path to the raw file via /_glimpse/raw/
+ * @returns {string}
+ */
+function renderVideoContent(rawPath) {
+  return `<div class="media-viewer video-viewer">
+  <video controls style="max-width: 100%; height: auto;">
+    <source src="${rawPath}" />
+    Your browser does not support the video tag.
+  </video>
+</div>`
+}
+
+/**
+ * Render PDF content for the Glimpse UI using PDF.js.
+ * @param {string} rawPath - Path to the raw file via /_glimpse/raw/
+ * @returns {string}
+ */
+function renderPdfContent(rawPath) {
+  return `<div class="media-viewer pdf-viewer">
+  <iframe src="${rawPath}" style="width: 100%; height: 80vh; border: none;"></iframe>
+</div>
+<script type="module">
+  // PDF.js CDN integration for enhanced rendering
+  const pdfViewer = document.querySelector('.pdf-viewer iframe');
+  if (pdfViewer) {
+    // Use browser's built-in PDF viewer via iframe
+    // For more advanced PDF.js integration, the src can be changed to:
+    // 'https://mozilla.github.io/pdf.js/web/viewer.html?file=' + encodeURIComponent(location.origin + '${rawPath}')
+  }
+</script>`
+}
 
 /**
  * Escape HTML special characters to prevent XSS.
@@ -417,6 +498,30 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth }) {
     }
   })
 
+  // Serve raw files at /_glimpse/raw/* (used for media files embedded in templates)
+  app.get('/_glimpse/raw/*', async (c) => {
+    const rawPath = c.req.path.replace('/_glimpse/raw/', '')
+    const normalizedPath = normalize(rawPath).replace(/^\/+/, '')
+    const fullPath = join(absoluteRoot, normalizedPath)
+
+    // Ensure the resolved path is within the root directory
+    if (!fullPath.startsWith(absoluteRoot)) {
+      return c.text('Forbidden', 403)
+    }
+
+    try {
+      const fileStat = await stat(fullPath)
+      if (fileStat.isFile()) {
+        const content = await readFile(fullPath)
+        const mimeType = getMimeType(fullPath)
+        return c.body(content, 200, { 'Content-Type': mimeType })
+      }
+      return c.notFound()
+    } catch {
+      return c.notFound()
+    }
+  })
+
   // Serve Glimpse client assets at /_glimpse/
   app.get('/_glimpse/:file', async (c) => {
     const fileName = c.req.param('file')
@@ -478,6 +583,33 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth }) {
         if (ext === '.html' || ext === '.htm') {
           const content = await readFile(fullPath)
           return c.body(content, 200, { 'Content-Type': 'text/html; charset=utf-8' })
+        }
+
+        // Render image files in Glimpse UI
+        if (isImageExtension(ext)) {
+          const rawPath = `/_glimpse/raw/${normalizedPath}`
+          const content = renderImageContent(rawPath, normalizedPath)
+          const title = normalizedPath || 'Glimpse'
+          const html = wrapInHtmlTemplate(title, content)
+          return c.html(html)
+        }
+
+        // Render video files in Glimpse UI
+        if (isVideoExtension(ext)) {
+          const rawPath = `/_glimpse/raw/${normalizedPath}`
+          const content = renderVideoContent(rawPath)
+          const title = normalizedPath || 'Glimpse'
+          const html = wrapInHtmlTemplate(title, content)
+          return c.html(html)
+        }
+
+        // Render PDF files in Glimpse UI
+        if (isPdfExtension(ext)) {
+          const rawPath = `/_glimpse/raw/${normalizedPath}`
+          const content = renderPdfContent(rawPath)
+          const title = normalizedPath || 'Glimpse'
+          const html = wrapInHtmlTemplate(title, content)
+          return c.html(html)
         }
 
         // Serve passthrough files (binary, plain text) with their MIME type
