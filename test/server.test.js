@@ -190,6 +190,58 @@ describe('createServer', () => {
       expect(html).not.toContain('href=".."')
     })
 
+    it('escapes HTML special characters in filenames', async () => {
+      // Use characters that need escaping in HTML: & and "
+      const maliciousFilename = 'file&name"test.txt'
+      await writeFile(join(testDir, maliciousFilename), 'content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      const html = await response.text()
+      // Should contain properly escaped ampersand and quote
+      expect(html).toContain('file&amp;name&quot;test.txt')
+    })
+
+    it('escapes HTML in directory names to prevent XSS', async () => {
+      const maliciousDir = '<img src=x onerror=alert(1)>'
+      await mkdir(join(testDir, maliciousDir), { recursive: true })
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      const html = await response.text()
+      // Should NOT contain unescaped img tag
+      expect(html).not.toContain('<img src=x onerror=alert(1)>')
+      // Should contain escaped version
+      expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
+    })
+
+    it('escapes HTML in path displayed in title and heading', async () => {
+      const maliciousDir = 'dir<b>bold</b>'
+      await mkdir(join(testDir, maliciousDir), { recursive: true })
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      // The URL path will contain the unescaped characters (as they appear in the filesystem)
+      const response = await fetch(`http://127.0.0.1:${port}/${maliciousDir}/`)
+
+      const html = await response.text()
+      // The path should be escaped in both title and h1
+      expect(html).not.toContain('<title>Index of /dir<b>bold</b>/</title>')
+      expect(html).not.toContain('<h1>Index of /dir<b>bold</b>/</h1>')
+      // Should contain escaped version in title and heading
+      expect(html).toContain('dir&lt;b&gt;bold&lt;/b&gt;')
+    })
+
     it('redirects directory without trailing slash to add slash', async () => {
       await mkdir(join(testDir, 'subdir'), { recursive: true })
 

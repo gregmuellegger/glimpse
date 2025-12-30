@@ -43,6 +43,19 @@ function getMimeType(filePath) {
 const INDEX_FILES = ['README.md', 'index.md', 'index.html']
 
 /**
+ * Escape HTML special characters to prevent XSS.
+ * @param {string} str - String to escape
+ * @returns {string} - Escaped string safe for HTML insertion
+ */
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/**
  * Find the first existing index file in a directory.
  * @param {string} dirPath - Absolute path to the directory
  * @returns {Promise<string|null>} - The index file name if found, null otherwise
@@ -68,15 +81,16 @@ async function findIndexFile(dirPath) {
  */
 function renderDirectoryListing(urlPath, entries) {
   const isRoot = urlPath === '/' || urlPath === ''
+  const escapedPath = escapeHtml(urlPath || '/')
 
   let html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="utf-8">
-  <title>Index of ${urlPath || '/'}</title>
+  <title>Index of ${escapedPath}</title>
 </head>
 <body>
-  <h1>Index of ${urlPath || '/'}</h1>
+  <h1>Index of ${escapedPath}</h1>
   <ul>
 `
 
@@ -95,8 +109,10 @@ function renderDirectoryListing(urlPath, entries) {
 
   for (const entry of sorted) {
     const displayName = entry.isDirectory ? `${entry.name}/` : entry.name
-    const href = entry.isDirectory ? `${entry.name}/` : entry.name
-    html += `    <li><a href="${href}">${displayName}</a></li>\n`
+    // URL-encode the href for proper linking, HTML-escape the display text
+    const href = encodeURIComponent(entry.name) + (entry.isDirectory ? '/' : '')
+    const escapedDisplayName = escapeHtml(displayName)
+    html += `    <li><a href="${href}">${escapedDisplayName}</a></li>\n`
   }
 
   html += `  </ul>
