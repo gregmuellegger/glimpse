@@ -1,0 +1,11 @@
+node_modules/
+.git/
+.claude/
+backlog/
+test/
+*.md
+*.tmp.*
+.devcontainer/
+.gitignore
+vitest.config.js
+esbuild.config.js
