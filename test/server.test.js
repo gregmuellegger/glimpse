@@ -934,4 +934,55 @@ describe('createServer', () => {
       expect(response.status).toBeGreaterThanOrEqual(400)
     })
   })
+
+  describe('search security', () => {
+    it('rejects queries exceeding maximum length', async () => {
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      // Create a query longer than 1000 characters
+      const longQuery = 'a'.repeat(1001)
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=${longQuery}`)
+
+      expect(response.status).toBe(400)
+      const result = await response.json()
+      expect(result.error).toMatch(/too long/i)
+    })
+
+    it('accepts queries at maximum length', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'searchterm')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      // Create a query at exactly 1000 characters
+      const maxQuery = 'a'.repeat(1000)
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=${maxQuery}`)
+
+      // Should be accepted (200), though probably no matches
+      expect(response.status).toBe(200)
+    })
+
+    it('treats search query as literal text not regex', async () => {
+      // Create files with and without literal regex metacharacters
+      await writeFile(join(testDir, 'has-literal.txt'), 'contains literal .* asterisk')
+      await writeFile(join(testDir, 'no-literal.txt'), 'contains some text')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      // Search for literal ".*" - should only match file with literal .*
+      // Without --fixed-strings, ".*" would match everything as regex
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=${encodeURIComponent('.*')}`)
+
+      expect(response.status).toBe(200)
+      const results = await response.json()
+      // Should ONLY find the file with literal ".*", not match everything
+      expect(results.length).toBe(1)
+      expect(results[0].path).toBe('has-literal.txt')
+    })
+  })
 })

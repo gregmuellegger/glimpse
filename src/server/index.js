@@ -4,6 +4,7 @@ import { readFile, stat, readdir, access } from 'node:fs/promises'
 import { join, resolve, normalize, dirname, extname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
+import { timingSafeEqual } from 'node:crypto'
 import { WebSocketServer } from 'ws'
 import { renderMarkdown, highlightCode } from './markdown.js'
 import { createFileWatcher } from './file-watcher.js'
@@ -470,12 +471,12 @@ async function collectFiles(dirPath, basePath, excludePatterns) {
 
 /**
  * Create basic auth middleware.
+ * Uses timing-safe comparison to prevent timing attacks.
  * @param {string} credentials - "username:password" format
  * @returns {(c: any, next: () => Promise<void>) => Promise<Response|void>}
  */
 function createBasicAuthMiddleware(credentials) {
-  const [expectedUser, expectedPass] = credentials.split(':')
-  const expectedCredentials = Buffer.from(credentials).toString('base64')
+  const expectedBuffer = Buffer.from(Buffer.from(credentials).toString('base64'))
 
   return async (c, next) => {
     const authHeader = c.req.header('authorization')
@@ -487,7 +488,13 @@ function createBasicAuthMiddleware(credentials) {
     }
 
     const providedCredentials = authHeader.slice(6) // Remove "Basic " prefix
-    if (providedCredentials !== expectedCredentials) {
+    const providedBuffer = Buffer.from(providedCredentials)
+
+    // Use timing-safe comparison to prevent timing attacks
+    const isLengthEqual = providedBuffer.length === expectedBuffer.length
+    const isContentEqual = isLengthEqual && timingSafeEqual(providedBuffer, expectedBuffer)
+
+    if (!isContentEqual) {
       return c.text('Unauthorized', 401, {
         'WWW-Authenticate': 'Basic realm="Glimpse"',
       })
@@ -531,6 +538,12 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth, render
 
     if (!query) {
       return c.json({ error: 'Query parameter q is required' }, 400)
+    }
+
+    // Limit query length to prevent abuse
+    const MAX_QUERY_LENGTH = 1000
+    if (query.length > MAX_QUERY_LENGTH) {
+      return c.json({ error: `Query too long (max ${MAX_QUERY_LENGTH} characters)` }, 400)
     }
 
     try {

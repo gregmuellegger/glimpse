@@ -16,6 +16,7 @@ export async function ripgrepSearch(query, rootPath, excludePatterns = []) {
       '--json',
       '--line-number',
       '--no-heading',
+      '--fixed-strings', // Treat query as literal text, not regex (prevents ReDoS)
     ]
 
     // Add exclude patterns
