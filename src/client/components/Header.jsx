@@ -4,6 +4,7 @@
 import { Breadcrumbs } from './Breadcrumbs.jsx'
 import { CopyPathButton } from './CopyPathButton.jsx'
 import { ThemeToggle } from './ThemeToggle.jsx'
+import { SearchInput } from './SearchInput.jsx'
 
 /**
  * Header component.
@@ -16,6 +17,8 @@ export function Header({
   onNavigate,
   onThemeChange,
   onOpenFilePicker,
+  onSearchResultClick,
+  searchInputRef,
 }) {
   return (
     <header class="app-header">
@@ -28,6 +31,12 @@ export function Header({
           Glimpse
         </button>
         <Breadcrumbs path={currentPath} onNavigate={onNavigate} />
+      </div>
+      <div class="header-center">
+        <SearchInput
+          onResultClick={onSearchResultClick}
+          inputRef={searchInputRef}
+        />
       </div>
       <div class="header-right">
         <CopyPathButton

@@ -33,6 +33,9 @@ export function App() {
   // Ref for content area (for scroll preservation)
   const contentRef = useRef(null)
 
+  // Ref for search input (for keyboard focus)
+  const searchInputRef = useRef(null)
+
   // Ref for current path (used in live reload callbacks)
   const currentPathRef = useRef(currentPath)
   useEffect(() => {
@@ -80,17 +83,25 @@ export function App() {
     return () => mediaQuery.removeEventListener('change', handleChange)
   }, [])
 
+  // Focus search input handler
+  const handleFocusSearch = useCallback(() => {
+    if (searchInputRef.current) {
+      searchInputRef.current.focus()
+    }
+  }, [])
+
   // Keyboard shortcuts
   useEffect(() => {
     const handler = createKeyboardHandler({
       onToggleSidebar: () => setSidebarOpen((prev) => !prev),
       onOpenFilePicker: () => setFilePickerOpen(true),
       onCloseModal: () => setFilePickerOpen(false),
+      onFocusSearch: handleFocusSearch,
     })
 
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [])
+  }, [handleFocusSearch])
 
   // Live reload WebSocket connection
   useEffect(() => {
@@ -172,6 +183,12 @@ export function App() {
     setTheme(newTheme)
   }, [])
 
+  // Handle search result click - navigate to file with line anchor
+  const handleSearchResultClick = useCallback((result) => {
+    // Navigate to the file, potentially with a line anchor
+    window.location.href = `/${result.path}#L${result.line}`
+  }, [])
+
   // Get current path from URL
   useEffect(() => {
     const path = window.location.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
@@ -205,6 +222,8 @@ export function App() {
         onNavigate={handleNavigate}
         onThemeChange={handleThemeChange}
         onOpenFilePicker={() => setFilePickerOpen(true)}
+        onSearchResultClick={handleSearchResultClick}
+        searchInputRef={searchInputRef}
       />
       <div class="app-body">
         <Sidebar
