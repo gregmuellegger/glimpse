@@ -152,64 +152,89 @@ function wrapInHtmlTemplate(title, content) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(title)}</title>
+  <title>${escapeHtml(title)} - Glimpse</title>
+  <link rel="stylesheet" href="/_glimpse/client.css">
   <style>
-    body {
+    /* Content-specific styles */
+    .glimpse-content {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
       line-height: 1.6;
       max-width: 900px;
-      margin: 0 auto;
-      padding: 2rem;
-      color: #333;
+      color: var(--text-primary);
     }
-    pre { overflow-x: auto; }
-    code { font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace; }
-    a { color: #0066cc; }
-    a.wikilink-broken { color: #cc0000; text-decoration: line-through; }
-    img { max-width: 100%; }
-    table { border-collapse: collapse; }
-    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-    th { background-color: #f5f5f5; }
-    blockquote { border-left: 4px solid #ddd; margin: 0; padding-left: 1rem; color: #666; }
+    .glimpse-content pre { overflow-x: auto; }
+    .glimpse-content code { font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace; }
+    .glimpse-content a { color: var(--accent-primary); }
+    .glimpse-content a.wikilink-broken { color: #cc0000; text-decoration: line-through; }
+    .glimpse-content img { max-width: 100%; }
+    .glimpse-content table { border-collapse: collapse; }
+    .glimpse-content th, .glimpse-content td { border: 1px solid var(--border-primary); padding: 8px; text-align: left; }
+    .glimpse-content th { background-color: var(--bg-secondary); }
+    .glimpse-content blockquote { border-left: 4px solid var(--border-primary); margin: 0; padding-left: 1rem; color: var(--text-secondary); }
   </style>
 </head>
 <body>
-  ${content}
+  <div id="app"></div>
+  <div id="glimpse-content" style="display:none;">
+    ${content}
+  </div>
+  <script type="module" src="/_glimpse/client.js"></script>
   <script type="module">
-    // Initialize mermaid diagrams
-    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
-    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+    // Move content into the app once Glimpse loads
+    const waitForGlimpse = setInterval(() => {
+      const appContent = document.querySelector('.app-content');
+      const hiddenContent = document.getElementById('glimpse-content');
+      if (appContent && hiddenContent) {
+        clearInterval(waitForGlimpse);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'glimpse-content';
+        wrapper.innerHTML = hiddenContent.innerHTML;
+        appContent.innerHTML = '';
+        appContent.appendChild(wrapper);
+        hiddenContent.remove();
 
-    // Render mermaid diagrams
-    const mermaidBlocks = document.querySelectorAll('pre.mermaid');
-    mermaidBlocks.forEach(async (block, index) => {
-      const code = block.textContent;
-      const id = 'mermaid-' + index;
-      try {
-        const { svg } = await mermaid.render(id, code);
-        block.outerHTML = svg;
-      } catch (e) {
-        console.error('Mermaid error:', e);
-        block.innerHTML = '<pre style="color: red;">Error rendering mermaid diagram: ' + e.message + '</pre>';
+        // Initialize mermaid diagrams
+        initDiagrams();
       }
-    });
+    }, 50);
 
-    // Initialize Graphviz diagrams
-    const graphvizBlocks = document.querySelectorAll('pre.graphviz');
-    if (graphvizBlocks.length > 0) {
-      const { instance } = await import('https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.mjs');
-      const viz = await instance();
+    async function initDiagrams() {
+      // Initialize mermaid diagrams
+      const mermaidBlocks = document.querySelectorAll('pre.mermaid');
+      if (mermaidBlocks.length > 0) {
+        const mermaid = await import('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs');
+        mermaid.default.initialize({ startOnLoad: false, theme: 'default' });
 
-      graphvizBlocks.forEach((block) => {
-        const code = block.textContent;
-        try {
-          const svg = viz.renderSVGElement(code);
-          block.replaceWith(svg);
-        } catch (e) {
-          console.error('Graphviz error:', e);
-          block.innerHTML = '<pre style="color: red;">Error rendering graphviz diagram: ' + e.message + '</pre>';
-        }
-      });
+        mermaidBlocks.forEach(async (block, index) => {
+          const code = block.textContent;
+          const id = 'mermaid-' + index;
+          try {
+            const { svg } = await mermaid.default.render(id, code);
+            block.outerHTML = svg;
+          } catch (e) {
+            console.error('Mermaid error:', e);
+            block.innerHTML = '<pre style="color: red;">Error rendering mermaid diagram: ' + e.message + '</pre>';
+          }
+        });
+      }
+
+      // Initialize Graphviz diagrams
+      const graphvizBlocks = document.querySelectorAll('pre.graphviz');
+      if (graphvizBlocks.length > 0) {
+        const { instance } = await import('https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.mjs');
+        const viz = await instance();
+
+        graphvizBlocks.forEach((block) => {
+          const code = block.textContent;
+          try {
+            const svg = viz.renderSVGElement(code);
+            block.replaceWith(svg);
+          } catch (e) {
+            console.error('Graphviz error:', e);
+            block.innerHTML = '<pre style="color: red;">Error rendering graphviz diagram: ' + e.message + '</pre>';
+          }
+        });
+      }
     }
   </script>
 </body>
@@ -217,29 +242,20 @@ function wrapInHtmlTemplate(title, content) {
 }
 
 /**
- * Generate HTML for directory listing.
+ * Generate HTML for directory listing content (without full page wrapper).
  * @param {string} urlPath - The URL path being viewed
  * @param {Array<{name: string, isDirectory: boolean}>} entries
  * @returns {string}
  */
-function renderDirectoryListing(urlPath, entries) {
+function renderDirectoryListingContent(urlPath, entries) {
   const isRoot = urlPath === '/' || urlPath === ''
   const escapedPath = escapeHtml(urlPath || '/')
 
-  let html = `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Index of ${escapedPath}</title>
-</head>
-<body>
-  <h1>Index of ${escapedPath}</h1>
-  <ul>
-`
+  let html = `<h1>Index of ${escapedPath}</h1>\n<ul>\n`
 
   // Add parent directory link if not at root
   if (!isRoot) {
-    html += `    <li><a href="..">..</a></li>\n`
+    html += `  <li><a href="..">..</a></li>\n`
   }
 
   // Sort entries: directories first, then files, both alphabetically
@@ -255,14 +271,24 @@ function renderDirectoryListing(urlPath, entries) {
     // URL-encode the href for proper linking, HTML-escape the display text
     const href = encodeURIComponent(entry.name) + (entry.isDirectory ? '/' : '')
     const escapedDisplayName = escapeHtml(displayName)
-    html += `    <li><a href="${href}">${escapedDisplayName}</a></li>\n`
+    html += `  <li><a href="${href}">${escapedDisplayName}</a></li>\n`
   }
 
-  html += `  </ul>
-</body>
-</html>`
+  html += `</ul>`
 
   return html
+}
+
+/**
+ * Generate HTML for directory listing (wrapped in Glimpse UI).
+ * @param {string} urlPath - The URL path being viewed
+ * @param {Array<{name: string, isDirectory: boolean}>} entries
+ * @returns {string}
+ */
+function renderDirectoryListing(urlPath, entries) {
+  const escapedPath = escapeHtml(urlPath || '/')
+  const content = renderDirectoryListingContent(urlPath, entries)
+  return wrapInHtmlTemplate(`Index of ${escapedPath}`, content)
 }
 
 /**
@@ -347,6 +373,15 @@ export function createServer({ rootPath, excludePatterns = [] }) {
       try {
         const content = await readFile(join(DIST_DIR, 'client.js'))
         return c.body(content, 200, { 'Content-Type': 'text/javascript; charset=utf-8' })
+      } catch {
+        return c.notFound()
+      }
+    }
+
+    if (fileName === 'client.css') {
+      try {
+        const content = await readFile(join(DIST_DIR, 'client.css'))
+        return c.body(content, 200, { 'Content-Type': 'text/css; charset=utf-8' })
       } catch {
         return c.notFound()
       }
