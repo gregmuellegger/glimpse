@@ -203,4 +203,37 @@ describe('createServer', () => {
       expect(response.headers.get('location')).toBe('/subdir/')
     })
   })
+
+  describe('client bundle serving at /_glimpse/', () => {
+    it('serves client bundle at /_glimpse/client.js', async () => {
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/client.js`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/javascript/)
+    })
+
+    it('does not conflict with user files starting with _glimpse', async () => {
+      // Create a user file that could conflict
+      await mkdir(join(testDir, '_glimpse'), { recursive: true })
+      await writeFile(join(testDir, '_glimpse', 'user-file.txt'), 'user content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+
+      // Client bundle should still be served
+      const clientResponse = await fetch(`http://127.0.0.1:${port}/_glimpse/client.js`)
+      expect(clientResponse.status).toBe(200)
+      expect(clientResponse.headers.get('content-type')).toMatch(/javascript/)
+
+      // User files in _glimpse should be inaccessible (glimpse routes take precedence)
+      const userResponse = await fetch(`http://127.0.0.1:${port}/_glimpse/user-file.txt`)
+      expect(userResponse.status).toBe(404)
+    })
+  })
 })

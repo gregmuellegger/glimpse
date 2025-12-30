@@ -1,7 +1,12 @@
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { readFile, stat, readdir } from 'node:fs/promises'
-import { join, resolve, normalize } from 'node:path'
+import { join, resolve, normalize, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+// Resolve paths relative to this module
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const DIST_DIR = resolve(__dirname, '../../dist')
 
 // Common MIME types
 const MIME_TYPES = {
@@ -88,6 +93,23 @@ function renderDirectoryListing(urlPath, entries) {
 export function createServer({ rootPath }) {
   const absoluteRoot = resolve(rootPath)
   const app = new Hono()
+
+  // Serve Glimpse client assets at /_glimpse/
+  app.get('/_glimpse/:file', async (c) => {
+    const fileName = c.req.param('file')
+
+    // Only serve known client files
+    if (fileName === 'client.js') {
+      try {
+        const content = await readFile(join(DIST_DIR, 'client.js'))
+        return c.body(content, 200, { 'Content-Type': 'text/javascript; charset=utf-8' })
+      } catch {
+        return c.notFound()
+      }
+    }
+
+    return c.notFound()
+  })
 
   // Serve static files from the root path
   app.get('/*', async (c) => {
