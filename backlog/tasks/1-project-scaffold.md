@@ -1,6 +1,6 @@
 ---
 id: 1
-status: open
+status: closed
 branch: 1-project-scaffold
 created: 2024-12-30
 updated: 2024-12-30
