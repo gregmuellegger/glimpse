@@ -1,6 +1,6 @@
 ---
 id: 3
-status: open
+status: closed
 branch: 3-file-navigation
 created: 2024-12-30
 updated: 2024-12-30
