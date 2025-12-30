@@ -1,9 +1,12 @@
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { readFile, stat, readdir, access } from 'node:fs/promises'
-import { join, resolve, normalize, dirname, extname } from 'node:path'
+import { join, resolve, normalize, dirname, extname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { renderMarkdown, highlightCode } from './markdown.js'
+
+// Default patterns to exclude from file index
+const DEFAULT_EXCLUDES = ['.git', 'node_modules', '.env', '.envrc']
 
 // Resolve paths relative to this module
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -263,13 +266,77 @@ function renderDirectoryListing(urlPath, entries) {
 }
 
 /**
+ * Check if a path segment matches any exclude pattern.
+ * @param {string} segment - Path segment to check
+ * @param {string[]} excludePatterns - Patterns to exclude
+ * @returns {boolean}
+ */
+function matchesExcludePattern(segment, excludePatterns) {
+  for (const pattern of excludePatterns) {
+    // Exact match
+    if (segment === pattern) return true
+    // Match .env prefix (e.g., .env.local, .env.production)
+    if (pattern === '.env' && segment.startsWith('.env')) return true
+  }
+  return false
+}
+
+/**
+ * Recursively collect all files in a directory, respecting exclude patterns.
+ * @param {string} dirPath - Absolute path to the directory
+ * @param {string} basePath - Base path for relative paths
+ * @param {string[]} excludePatterns - Patterns to exclude
+ * @returns {Promise<string[]>} - Array of relative file paths
+ */
+async function collectFiles(dirPath, basePath, excludePatterns) {
+  const files = []
+
+  try {
+    const entries = await readdir(dirPath, { withFileTypes: true })
+
+    for (const entry of entries) {
+      // Skip excluded patterns
+      if (matchesExcludePattern(entry.name, excludePatterns)) {
+        continue
+      }
+
+      const fullPath = join(dirPath, entry.name)
+      const relativePath = relative(basePath, fullPath)
+
+      if (entry.isDirectory()) {
+        // Recursively collect files from subdirectory
+        const subFiles = await collectFiles(fullPath, basePath, excludePatterns)
+        files.push(...subFiles)
+      } else if (entry.isFile()) {
+        files.push(relativePath)
+      }
+    }
+  } catch {
+    // Directory not accessible, return empty
+  }
+
+  return files
+}
+
+/**
  * Create a Glimpse server instance.
- * @param {{ rootPath: string }} options
+ * @param {{ rootPath: string, excludePatterns?: string[] }} options
  * @returns {{ app: Hono, start: (opts: { port: number, host: string }) => Promise<import('http').Server> }}
  */
-export function createServer({ rootPath }) {
+export function createServer({ rootPath, excludePatterns = [] }) {
   const absoluteRoot = resolve(rootPath)
   const app = new Hono()
+
+  // Combine default and custom exclude patterns
+  const allExcludePatterns = [...DEFAULT_EXCLUDES, ...excludePatterns]
+
+  // File index API endpoint
+  app.get('/_glimpse/api/files', async (c) => {
+    const files = await collectFiles(absoluteRoot, absoluteRoot, allExcludePatterns)
+    // Sort alphabetically
+    files.sort((a, b) => a.localeCompare(b))
+    return c.json(files)
+  })
 
   // Serve Glimpse client assets at /_glimpse/
   app.get('/_glimpse/:file', async (c) => {
