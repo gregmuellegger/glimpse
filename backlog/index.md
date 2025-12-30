@@ -12,10 +12,11 @@ next_id: 6
 
 ## Open
 
-- [#4 -- Live reload with WebSocket](./tasks/4-live-reload.md)
 - [#5 -- Search functionality](./tasks/5-search.md)
 
 ## In Progress
+
+- [#4 -- Live reload with WebSocket](./tasks/4-live-reload.md)
 
 ## Closed
 
