@@ -6,12 +6,18 @@ import { Sidebar } from './Sidebar.jsx'
 import { FilePicker } from './FilePicker.jsx'
 import { createKeyboardHandler } from '../keyboard.js'
 import { resolveTheme, applyTheme } from '../themes.js'
+import {
+  createLiveReloadClient,
+  getWebSocketUrl,
+  shouldReloadForPath,
+  preserveScrollPosition,
+} from '../live-reload.js'
 
 /**
  * Main App component.
  */
 export function App() {
-  const { useState, useEffect, useCallback } = window.preactHooks || require('preact/hooks')
+  const { useState, useEffect, useCallback, useRef } = window.preactHooks || require('preact/hooks')
 
   // Application state
   const [files, setFiles] = useState([])
@@ -24,23 +30,34 @@ export function App() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  // Fetch file index
+  // Ref for content area (for scroll preservation)
+  const contentRef = useRef(null)
+
+  // Ref for current path (used in live reload callbacks)
+  const currentPathRef = useRef(currentPath)
   useEffect(() => {
-    async function fetchFiles() {
-      try {
-        const response = await fetch('/_glimpse/api/files')
-        if (!response.ok) throw new Error('Failed to fetch file index')
-        const data = await response.json()
-        setFiles(data)
-        setError(null)
-      } catch (err) {
-        setError(err.message)
-      } finally {
-        setLoading(false)
-      }
+    currentPathRef.current = currentPath
+  }, [currentPath])
+
+  // Fetch file index function (reusable)
+  const fetchFileIndex = useCallback(async () => {
+    try {
+      const response = await fetch('/_glimpse/api/files')
+      if (!response.ok) throw new Error('Failed to fetch file index')
+      const data = await response.json()
+      setFiles(data)
+      setError(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
     }
-    fetchFiles()
   }, [])
+
+  // Initial file index fetch
+  useEffect(() => {
+    fetchFileIndex()
+  }, [fetchFileIndex])
 
   // Apply initial theme
   useEffect(() => {
@@ -74,6 +91,68 @@ export function App() {
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [])
+
+  // Live reload WebSocket connection
+  useEffect(() => {
+    const wsUrl = getWebSocketUrl()
+
+    const client = createLiveReloadClient({
+      wsUrl,
+      onFileChange: async (changedPath) => {
+        // Check if the changed file affects the current view
+        if (shouldReloadForPath(changedPath, currentPathRef.current)) {
+          // Save scroll position
+          const contentArea = contentRef.current
+          const scrollPos = preserveScrollPosition.save(contentArea)
+
+          // Re-fetch content by reloading the page content
+          try {
+            const response = await fetch(window.location.href)
+            if (response.ok) {
+              const html = await response.text()
+
+              // Parse the HTML and extract the glimpse-content
+              const parser = new DOMParser()
+              const doc = parser.parseFromString(html, 'text/html')
+              const newContent = doc.getElementById('glimpse-content')
+
+              if (newContent && contentArea) {
+                // Find the wrapper inside app-content
+                const wrapper = contentArea.querySelector('.glimpse-content')
+                if (wrapper) {
+                  wrapper.innerHTML = newContent.innerHTML
+                } else {
+                  // No existing wrapper, create one
+                  contentArea.innerHTML = ''
+                  const newWrapper = document.createElement('div')
+                  newWrapper.className = 'glimpse-content'
+                  newWrapper.innerHTML = newContent.innerHTML
+                  contentArea.appendChild(newWrapper)
+                }
+
+                // Restore scroll position
+                preserveScrollPosition.restore(contentArea, scrollPos)
+              }
+            }
+          } catch {
+            // Reload failed, ignore
+          }
+        }
+      },
+      onFileAdd: (addedPath) => {
+        // Update file index when a new file is added
+        fetchFileIndex()
+      },
+      onFileUnlink: (removedPath) => {
+        // Update file index when a file is removed
+        fetchFileIndex()
+      },
+    })
+
+    return () => {
+      client.disconnect()
+    }
+  }, [fetchFileIndex])
 
   // Navigation handlers
   const handleNavigate = useCallback((path) => {
@@ -134,7 +213,7 @@ export function App() {
           isOpen={sidebarOpen}
           onSelect={handleFileSelect}
         />
-        <main class="app-content">
+        <main class="app-content" ref={contentRef}>
           {/* Content is rendered by the server */}
           <div class="content-placeholder">
             Select a file from the sidebar or use <kbd>Ctrl</kbd>+<kbd>P</kbd> to search.
