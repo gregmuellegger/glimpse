@@ -8,7 +8,7 @@ const args = parseArgs(process.argv.slice(2))
 
 const rootPath = resolve(args.path)
 
-const { start } = createServer({ rootPath })
+const { start } = createServer({ rootPath, excludePatterns: args.exclude })
 
 const server = await start({ port: args.port, host: args.host })
 
