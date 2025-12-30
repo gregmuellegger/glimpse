@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { WebSocketServer } from 'ws'
 import { renderMarkdown, highlightCode } from './markdown.js'
 import { createFileWatcher } from './file-watcher.js'
+import { ripgrepSearch } from './search.js'
 
 // Default patterns to exclude from file index
 const DEFAULT_EXCLUDES = ['.git', 'node_modules', '.env', '.envrc']
@@ -364,6 +365,22 @@ export function createServer({ rootPath, excludePatterns = [] }) {
     // Sort alphabetically
     files.sort((a, b) => a.localeCompare(b))
     return c.json(files)
+  })
+
+  // Search API endpoint
+  app.get('/_glimpse/api/search', async (c) => {
+    const query = c.req.query('q')
+
+    if (!query) {
+      return c.json({ error: 'Query parameter q is required' }, 400)
+    }
+
+    try {
+      const results = await ripgrepSearch(query, absoluteRoot, allExcludePatterns)
+      return c.json(results)
+    } catch (err) {
+      return c.json({ error: err.message }, 500)
+    }
   })
 
   // Serve Glimpse client assets at /_glimpse/

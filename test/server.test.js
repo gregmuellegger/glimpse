@@ -532,4 +532,124 @@ describe('createServer', () => {
       expect(html).toContain('some config content')
     })
   })
+
+  describe('search API endpoint', () => {
+    it('returns matches for a query found in files', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'Hello World\nThis is a test')
+      await writeFile(join(testDir, 'other.md'), 'Some other content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=Hello`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/application\/json/)
+
+      const results = await response.json()
+      expect(Array.isArray(results)).toBe(true)
+      expect(results.length).toBeGreaterThan(0)
+      expect(results[0]).toHaveProperty('path')
+      expect(results[0]).toHaveProperty('line')
+      expect(results[0]).toHaveProperty('content')
+      expect(results[0].path).toBe('test.txt')
+      expect(results[0].content).toContain('Hello')
+    })
+
+    it('returns empty array when no matches found', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'Hello World')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=notfound`)
+
+      expect(response.status).toBe(200)
+      const results = await response.json()
+      expect(results).toEqual([])
+    })
+
+    it('returns 400 when query is missing', async () => {
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search`)
+
+      expect(response.status).toBe(400)
+    })
+
+    it('returns 400 when query is empty', async () => {
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=`)
+
+      expect(response.status).toBe(400)
+    })
+
+    it('searches in subdirectories', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+      await writeFile(join(testDir, 'subdir', 'nested.txt'), 'findme in nested file')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=findme`)
+
+      const results = await response.json()
+      expect(results.length).toBe(1)
+      expect(results[0].path).toBe('subdir/nested.txt')
+    })
+
+    it('excludes files matching exclude patterns', async () => {
+      await mkdir(join(testDir, 'node_modules'), { recursive: true })
+      await writeFile(join(testDir, 'node_modules', 'package.js'), 'findme in node_modules')
+      await writeFile(join(testDir, 'src.js'), 'findme in src')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=findme`)
+
+      const results = await response.json()
+      // Should only find src.js, not node_modules/package.js
+      expect(results.length).toBe(1)
+      expect(results[0].path).toBe('src.js')
+    })
+
+    it('returns correct line numbers', async () => {
+      await writeFile(join(testDir, 'lines.txt'), 'line1\nline2\nfindme here\nline4')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=findme`)
+
+      const results = await response.json()
+      expect(results.length).toBe(1)
+      expect(results[0].line).toBe(3)
+    })
+
+    it('finds multiple matches in the same file', async () => {
+      await writeFile(join(testDir, 'multi.txt'), 'uniqueterm here\nno other text\nuniqueterm again')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/search?q=uniqueterm`)
+
+      const results = await response.json()
+      expect(results.length).toBe(2)
+      expect(results[0].line).toBe(1)
+      expect(results[1].line).toBe(3)
+    })
+  })
 })
