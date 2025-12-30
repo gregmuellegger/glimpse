@@ -1,6 +1,6 @@
 ---
 id: 2
-status: open
+status: in_progress
 branch: 2-markdown-rendering
 created: 2024-12-30
 updated: 2024-12-30

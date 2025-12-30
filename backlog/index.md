@@ -12,12 +12,13 @@ next_id: 6
 
 ## Open
 
-- [#2 -- Markdown rendering pipeline](./tasks/2-markdown-rendering.md)
 - [#3 -- File navigation and UI](./tasks/3-file-navigation.md)
 - [#4 -- Live reload with WebSocket](./tasks/4-live-reload.md)
 - [#5 -- Search functionality](./tasks/5-search.md)
 
 ## In Progress
+
+- [#2 -- Markdown rendering pipeline](./tasks/2-markdown-rendering.md)
 
 ## Closed
 
