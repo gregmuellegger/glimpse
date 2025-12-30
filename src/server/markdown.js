@@ -1,5 +1,7 @@
 import { marked } from 'marked'
 import { createHighlighter } from 'shiki'
+import { readdir, stat } from 'node:fs/promises'
+import { join, dirname, relative, basename, extname } from 'node:path'
 
 // Singleton highlighter instance
 let highlighterPromise = null
@@ -56,6 +58,145 @@ function escapeHtml(str) {
 }
 
 /**
+ * Recursively find all markdown files in a directory.
+ * @param {string} dir - Directory to search
+ * @param {string} rootPath - Root path for relative path calculation
+ * @returns {Promise<Array<{path: string, relativePath: string}>>}
+ */
+async function findMarkdownFiles(dir, rootPath) {
+  const results = []
+
+  try {
+    const entries = await readdir(dir, { withFileTypes: true })
+
+    for (const entry of entries) {
+      const fullPath = join(dir, entry.name)
+
+      if (entry.isDirectory()) {
+        const subResults = await findMarkdownFiles(fullPath, rootPath)
+        results.push(...subResults)
+      } else if (entry.isFile() && extname(entry.name).toLowerCase() === '.md') {
+        results.push({
+          path: fullPath,
+          relativePath: relative(rootPath, fullPath),
+          name: basename(entry.name, '.md'),
+        })
+      }
+    }
+  } catch {
+    // Directory not accessible, return empty results
+  }
+
+  return results
+}
+
+/**
+ * Resolve a wikilink to a relative file path.
+ * Uses Obsidian-style shortest path resolution.
+ *
+ * @param {string} linkTarget - The wikilink target (e.g., "setup" or "setup.md")
+ * @param {object} options - Resolution options
+ * @param {string} options.currentFilePath - Absolute path of the current file
+ * @param {string} options.rootPath - Root path of the file tree
+ * @returns {Promise<string|null>} - Relative path to the target file, or null if not found
+ */
+export async function resolveWikilink(linkTarget, options) {
+  const { currentFilePath, rootPath } = options
+
+  // Normalize the link target (remove .md extension if present)
+  const targetName = linkTarget.endsWith('.md')
+    ? basename(linkTarget, '.md')
+    : linkTarget
+
+  // Find all markdown files in the root
+  const allFiles = await findMarkdownFiles(rootPath, rootPath)
+
+  // Filter to files matching the target name
+  const matches = allFiles.filter((file) => file.name === targetName)
+
+  if (matches.length === 0) {
+    return null
+  }
+
+  const currentDir = dirname(currentFilePath)
+
+  // Sort matches by:
+  // 1. Files in the same directory first
+  // 2. Then by path depth (shortest path)
+  // 3. Then alphabetically
+  matches.sort((a, b) => {
+    const aDir = dirname(a.path)
+    const bDir = dirname(b.path)
+
+    // Same directory as current file gets priority
+    const aInSameDir = aDir === currentDir
+    const bInSameDir = bDir === currentDir
+
+    if (aInSameDir && !bInSameDir) return -1
+    if (!aInSameDir && bInSameDir) return 1
+
+    // Sort by path depth (fewer segments = closer to root)
+    const aDepth = a.relativePath.split('/').length
+    const bDepth = b.relativePath.split('/').length
+
+    if (aDepth !== bDepth) return aDepth - bDepth
+
+    // Alphabetically as tiebreaker
+    return a.relativePath.localeCompare(b.relativePath)
+  })
+
+  // Return relative path from current file to target
+  const targetPath = matches[0].path
+  const relPath = relative(currentDir, targetPath)
+
+  return relPath
+}
+
+/**
+ * Process wikilinks in text, replacing [[target]] or [[target|display]] with placeholders.
+ * Skips wikilinks inside fenced code blocks.
+ * Returns the processed text and an array of wikilink info for async resolution.
+ *
+ * @param {string} text - Text to process
+ * @returns {{text: string, wikilinks: Array<{target: string, display: string}>}}
+ */
+function extractWikilinks(text) {
+  const wikilinks = []
+  // Use a placeholder that won't be interpreted as markdown formatting
+  const placeholder = '\x00WIKILINK\x00'
+
+  // First, protect fenced code blocks by replacing them temporarily
+  const codeBlockPlaceholder = '\x00CODEBLOCK\x00'
+  const codeBlocks = []
+  const codeBlockRegex = /```[\s\S]*?```|`[^`\n]+`/g
+
+  let protectedText = text.replace(codeBlockRegex, (match) => {
+    const index = codeBlocks.length
+    codeBlocks.push(match)
+    return `${codeBlockPlaceholder}${index}${codeBlockPlaceholder}`
+  })
+
+  // Match [[target]] or [[target|display]]
+  const wikilinkRegex = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
+
+  protectedText = protectedText.replace(wikilinkRegex, (match, target, display) => {
+    const index = wikilinks.length
+    wikilinks.push({
+      target: target.trim(),
+      display: display ? display.trim() : target.trim(),
+    })
+    return `${placeholder}${index}${placeholder}`
+  })
+
+  // Restore code blocks
+  for (let i = 0; i < codeBlocks.length; i++) {
+    protectedText = protectedText.replace(`${codeBlockPlaceholder}${i}${codeBlockPlaceholder}`, codeBlocks[i])
+  }
+
+  return { text: protectedText, wikilinks, placeholder }
+}
+
+/**
  * Render markdown to HTML.
  * @param {string} markdown - The markdown content to render
  * @param {object} options - Rendering options
@@ -64,10 +205,12 @@ function escapeHtml(str) {
  * @returns {Promise<string>} - The rendered HTML
  */
 export async function renderMarkdown(markdown, options = {}) {
+  const { currentFilePath, rootPath } = options
+
   // Create a custom renderer for code blocks
   const renderer = new marked.Renderer()
 
-  // Store code blocks for async processing
+  // Store code blocks for async processing (we'll preserve wikilinks in code blocks)
   const codeBlocks = []
   const codePlaceholder = '___CODE_BLOCK_PLACEHOLDER___'
 
@@ -77,6 +220,13 @@ export async function renderMarkdown(markdown, options = {}) {
     return `${codePlaceholder}${index}${codePlaceholder}`
   }
 
+  // Extract and preserve wikilinks before markdown processing
+  // But only if we have the required options for resolution
+  let wikilinkData = { text: markdown, wikilinks: [], placeholder: '' }
+  if (currentFilePath && rootPath) {
+    wikilinkData = extractWikilinks(markdown)
+  }
+
   // Configure marked for GitHub Flavored Markdown
   const markedOptions = {
     gfm: true,
@@ -84,8 +234,8 @@ export async function renderMarkdown(markdown, options = {}) {
     renderer,
   }
 
-  // First pass: render markdown with placeholders for code blocks
-  let html = await marked.parse(markdown, markedOptions)
+  // First pass: render markdown with placeholders
+  let html = await marked.parse(wikilinkData.text, markedOptions)
 
   // Second pass: highlight code blocks and replace placeholders
   for (let i = 0; i < codeBlocks.length; i++) {
@@ -93,6 +243,24 @@ export async function renderMarkdown(markdown, options = {}) {
     const highlighted = await highlightCode(code, lang)
     html = html.replace(`<p>${codePlaceholder}${i}${codePlaceholder}</p>`, highlighted)
     html = html.replace(`${codePlaceholder}${i}${codePlaceholder}`, highlighted)
+  }
+
+  // Third pass: resolve wikilinks and replace placeholders
+  if (currentFilePath && rootPath && wikilinkData.wikilinks.length > 0) {
+    for (let i = 0; i < wikilinkData.wikilinks.length; i++) {
+      const { target, display } = wikilinkData.wikilinks[i]
+      const resolvedPath = await resolveWikilink(target, { currentFilePath, rootPath })
+
+      let linkHtml
+      if (resolvedPath) {
+        linkHtml = `<a href="${escapeHtml(resolvedPath)}" class="wikilink">${escapeHtml(display)}</a>`
+      } else {
+        // Broken link
+        linkHtml = `<a href="#" class="wikilink wikilink-broken">${escapeHtml(display)}</a>`
+      }
+
+      html = html.replace(`${wikilinkData.placeholder}${i}${wikilinkData.placeholder}`, linkHtml)
+    }
   }
 
   return html
