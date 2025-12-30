@@ -1,8 +1,9 @@
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { readFile, stat, readdir, access } from 'node:fs/promises'
-import { join, resolve, normalize, dirname } from 'node:path'
+import { join, resolve, normalize, dirname, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { renderMarkdown } from './markdown.js'
 
 // Resolve paths relative to this module
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -71,6 +72,82 @@ async function findIndexFile(dirPath) {
     }
   }
   return null
+}
+
+/**
+ * Wrap rendered content in an HTML template with necessary scripts.
+ * @param {string} title - Page title
+ * @param {string} content - Rendered HTML content
+ * @returns {string}
+ */
+function wrapInHtmlTemplate(title, content) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      line-height: 1.6;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 2rem;
+      color: #333;
+    }
+    pre { overflow-x: auto; }
+    code { font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace; }
+    a { color: #0066cc; }
+    a.wikilink-broken { color: #cc0000; text-decoration: line-through; }
+    img { max-width: 100%; }
+    table { border-collapse: collapse; }
+    th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+    th { background-color: #f5f5f5; }
+    blockquote { border-left: 4px solid #ddd; margin: 0; padding-left: 1rem; color: #666; }
+  </style>
+</head>
+<body>
+  ${content}
+  <script type="module">
+    // Initialize mermaid diagrams
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ startOnLoad: false, theme: 'default' });
+
+    // Render mermaid diagrams
+    const mermaidBlocks = document.querySelectorAll('pre.mermaid');
+    mermaidBlocks.forEach(async (block, index) => {
+      const code = block.textContent;
+      const id = 'mermaid-' + index;
+      try {
+        const { svg } = await mermaid.render(id, code);
+        block.outerHTML = svg;
+      } catch (e) {
+        console.error('Mermaid error:', e);
+        block.innerHTML = '<pre style="color: red;">Error rendering mermaid diagram: ' + e.message + '</pre>';
+      }
+    });
+
+    // Initialize Graphviz diagrams
+    const graphvizBlocks = document.querySelectorAll('pre.graphviz');
+    if (graphvizBlocks.length > 0) {
+      const { instance } = await import('https://cdn.jsdelivr.net/npm/@viz-js/viz@3/lib/viz-standalone.mjs');
+      const viz = await instance();
+
+      graphvizBlocks.forEach((block) => {
+        const code = block.textContent;
+        try {
+          const svg = viz.renderSVGElement(code);
+          block.replaceWith(svg);
+        } catch (e) {
+          console.error('Graphviz error:', e);
+          block.innerHTML = '<pre style="color: red;">Error rendering graphviz diagram: ' + e.message + '</pre>';
+        }
+      });
+    }
+  </script>
+</body>
+</html>`
 }
 
 /**
@@ -165,6 +242,27 @@ export function createServer({ rootPath }) {
       const fileStat = await stat(fullPath)
 
       if (fileStat.isFile()) {
+        const ext = extname(fullPath).toLowerCase()
+
+        // Render markdown files to HTML
+        if (ext === '.md') {
+          const rawContent = await readFile(fullPath, 'utf-8')
+          const renderedContent = await renderMarkdown(rawContent, {
+            currentFilePath: fullPath,
+            rootPath: absoluteRoot,
+          })
+          const title = normalizedPath || 'Glimpse'
+          const html = wrapInHtmlTemplate(title, renderedContent)
+          return c.html(html)
+        }
+
+        // Serve HTML files as-is (no template wrapping)
+        if (ext === '.html' || ext === '.htm') {
+          const content = await readFile(fullPath)
+          return c.body(content, 200, { 'Content-Type': 'text/html; charset=utf-8' })
+        }
+
+        // Other files served with their MIME type
         const content = await readFile(fullPath)
         const mimeType = getMimeType(fullPath)
         return c.body(content, 200, { 'Content-Type': mimeType })
@@ -180,6 +278,21 @@ export function createServer({ rootPath }) {
         const indexFile = await findIndexFile(fullPath)
         if (indexFile) {
           const indexPath = join(fullPath, indexFile)
+          const indexExt = extname(indexPath).toLowerCase()
+
+          // Render markdown index files to HTML
+          if (indexExt === '.md') {
+            const rawContent = await readFile(indexPath, 'utf-8')
+            const renderedContent = await renderMarkdown(rawContent, {
+              currentFilePath: indexPath,
+              rootPath: absoluteRoot,
+            })
+            const title = urlPath || 'Glimpse'
+            const html = wrapInHtmlTemplate(title, renderedContent)
+            return c.html(html)
+          }
+
+          // Serve HTML index files as-is
           const content = await readFile(indexPath)
           const mimeType = getMimeType(indexPath)
           return c.body(content, 200, { 'Content-Type': mimeType })

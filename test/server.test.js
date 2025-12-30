@@ -257,7 +257,7 @@ describe('createServer', () => {
   })
 
   describe('directory index file priority', () => {
-    it('serves README.md when directory contains README.md', async () => {
+    it('renders README.md to HTML when directory contains README.md', async () => {
       await writeFile(join(testDir, 'README.md'), '# Hello from README')
       await writeFile(join(testDir, 'index.md'), '# Hello from index.md')
       await writeFile(join(testDir, 'index.html'), '<h1>Hello from index.html</h1>')
@@ -270,11 +270,13 @@ describe('createServer', () => {
       const response = await fetch(`http://127.0.0.1:${port}/`)
 
       expect(response.status).toBe(200)
-      expect(response.headers.get('content-type')).toMatch(/text\/markdown/)
-      expect(await response.text()).toBe('# Hello from README')
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+      const html = await response.text()
+      expect(html).toContain('<h1>Hello from README</h1>')
+      expect(html).toContain('<!DOCTYPE html>')
     })
 
-    it('serves index.md when directory has no README.md but has index.md', async () => {
+    it('renders index.md to HTML when directory has no README.md but has index.md', async () => {
       await writeFile(join(testDir, 'index.md'), '# Hello from index.md')
       await writeFile(join(testDir, 'index.html'), '<h1>Hello from index.html</h1>')
       await writeFile(join(testDir, 'other.txt'), 'other content')
@@ -286,8 +288,10 @@ describe('createServer', () => {
       const response = await fetch(`http://127.0.0.1:${port}/`)
 
       expect(response.status).toBe(200)
-      expect(response.headers.get('content-type')).toMatch(/text\/markdown/)
-      expect(await response.text()).toBe('# Hello from index.md')
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+      const html = await response.text()
+      expect(html).toContain('<h1>Hello from index.md</h1>')
+      expect(html).toContain('<!DOCTYPE html>')
     })
 
     it('serves index.html when directory has no README.md or index.md', async () => {
@@ -324,7 +328,7 @@ describe('createServer', () => {
       expect(html).toContain('file2.txt')
     })
 
-    it('applies index file priority in subdirectories', async () => {
+    it('renders markdown index files to HTML in subdirectories', async () => {
       await mkdir(join(testDir, 'subdir'), { recursive: true })
       await writeFile(join(testDir, 'subdir', 'index.md'), '# Subdir index')
 
@@ -335,8 +339,10 @@ describe('createServer', () => {
       const response = await fetch(`http://127.0.0.1:${port}/subdir/`)
 
       expect(response.status).toBe(200)
-      expect(response.headers.get('content-type')).toMatch(/text\/markdown/)
-      expect(await response.text()).toBe('# Subdir index')
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+      const html = await response.text()
+      expect(html).toContain('<h1>Subdir index</h1>')
+      expect(html).toContain('<!DOCTYPE html>')
     })
   })
 
@@ -370,6 +376,88 @@ describe('createServer', () => {
       // User files in _glimpse should be inaccessible (glimpse routes take precedence)
       const userResponse = await fetch(`http://127.0.0.1:${port}/_glimpse/user-file.txt`)
       expect(userResponse.status).toBe(404)
+    })
+  })
+
+  describe('markdown rendering', () => {
+    it('renders markdown files to HTML', async () => {
+      await writeFile(join(testDir, 'test.md'), '# Hello World\n\nThis is a paragraph.')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/test.md`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<h1>Hello World</h1>')
+      expect(html).toContain('<p>This is a paragraph.</p>')
+      // Should be wrapped in HTML template
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('<html')
+    })
+
+    it('syntax highlights code blocks in markdown', async () => {
+      await writeFile(join(testDir, 'code.md'), '```javascript\nconst x = 1;\n```')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/code.md`)
+
+      const html = await response.text()
+      expect(html).toContain('shiki')
+      expect(html).toContain('<span')
+    })
+
+    it('includes mermaid.js and viz.js CDN scripts', async () => {
+      await writeFile(join(testDir, 'diagram.md'), '# Diagrams\n\n```mermaid\ngraph TD\nA --> B\n```')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/diagram.md`)
+
+      const html = await response.text()
+      expect(html).toContain('mermaid')
+      // CDN script should be included
+      expect(html).toMatch(/cdn.*mermaid|mermaid.*cdn/i)
+    })
+
+    it('renders README.md as HTML for directory index', async () => {
+      await writeFile(join(testDir, 'README.md'), '# Project Title\n\nWelcome!')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<h1>Project Title</h1>')
+      expect(html).toContain('<!DOCTYPE html>')
+    })
+
+    it('serves HTML files as-is without template wrapping', async () => {
+      await writeFile(join(testDir, 'page.html'), '<h1>Raw HTML</h1>')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/page.html`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+      expect(await response.text()).toBe('<h1>Raw HTML</h1>')
     })
   })
 })
