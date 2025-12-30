@@ -716,8 +716,11 @@ describe('createServer', () => {
 
       const html = await response.text()
       expect(html).toContain('<!DOCTYPE html>')
-      expect(html).toContain('pdf')
-      expect(html).toContain('/_glimpse/raw/document.pdf')
+      expect(html).toContain('pdf-viewer')
+      // Must use embedded PDF.js viewer with the file URL encoded as query param
+      // The iframe src must point to PDF.js viewer with file= parameter
+      expect(html).toMatch(/iframe[^>]+src="https:\/\/mozilla\.github\.io\/pdf\.js\/web\/viewer\.html\?file=/)
+      expect(html).toContain(encodeURIComponent('/_glimpse/raw/document.pdf'))
     })
 
     it('serves raw files at /_glimpse/raw/ path', async () => {

@@ -175,22 +175,17 @@ function renderVideoContent(rawPath) {
 
 /**
  * Render PDF content for the Glimpse UI using PDF.js.
+ * Uses Mozilla's hosted PDF.js viewer for consistent cross-browser rendering.
  * @param {string} rawPath - Path to the raw file via /_glimpse/raw/
  * @returns {string}
  */
 function renderPdfContent(rawPath) {
+  // Use PDF.js hosted viewer with the raw file URL encoded as query param
+  // The viewer will fetch the file from our server using the provided URL
+  const pdfJsViewerUrl = `https://mozilla.github.io/pdf.js/web/viewer.html?file=${encodeURIComponent(rawPath)}`
   return `<div class="media-viewer pdf-viewer">
-  <iframe src="${rawPath}" style="width: 100%; height: 80vh; border: none;"></iframe>
-</div>
-<script type="module">
-  // PDF.js CDN integration for enhanced rendering
-  const pdfViewer = document.querySelector('.pdf-viewer iframe');
-  if (pdfViewer) {
-    // Use browser's built-in PDF viewer via iframe
-    // For more advanced PDF.js integration, the src can be changed to:
-    // 'https://mozilla.github.io/pdf.js/web/viewer.html?file=' + encodeURIComponent(location.origin + '${rawPath}')
-  }
-</script>`
+  <iframe src="${pdfJsViewerUrl}" style="width: 100%; height: 80vh; border: none;"></iframe>
+</div>`
 }
 
 /**
