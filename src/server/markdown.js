@@ -26,7 +26,7 @@ async function getHighlighter() {
  * @param {string} lang - The language identifier
  * @returns {Promise<string>} - The highlighted HTML
  */
-async function highlightCode(code, lang) {
+export async function highlightCode(code, lang) {
   const highlighter = await getHighlighter()
 
   // Check if the language is supported

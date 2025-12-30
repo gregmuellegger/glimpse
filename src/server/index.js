@@ -3,7 +3,7 @@ import { serve } from '@hono/node-server'
 import { readFile, stat, readdir, access } from 'node:fs/promises'
 import { join, resolve, normalize, dirname, extname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { renderMarkdown } from './markdown.js'
+import { renderMarkdown, highlightCode } from './markdown.js'
 
 // Resolve paths relative to this module
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -28,6 +28,69 @@ const MIME_TYPES = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.pdf': 'application/pdf',
+}
+
+// Map file extensions to Shiki language identifiers for syntax highlighting
+const CODE_EXTENSIONS = {
+  '.js': 'javascript',
+  '.mjs': 'javascript',
+  '.cjs': 'javascript',
+  '.jsx': 'javascript',
+  '.ts': 'typescript',
+  '.tsx': 'typescript',
+  '.py': 'python',
+  '.sh': 'bash',
+  '.bash': 'bash',
+  '.zsh': 'bash',
+  '.json': 'json',
+  '.css': 'css',
+  '.yaml': 'yaml',
+  '.yml': 'yaml',
+  '.rs': 'rust',
+  '.go': 'go',
+  '.java': 'java',
+  '.c': 'c',
+  '.h': 'c',
+  '.cpp': 'cpp',
+  '.hpp': 'cpp',
+  '.cc': 'cpp',
+}
+
+// Extensions that should be served as-is (binary or plain text, not syntax highlighted)
+const PASSTHROUGH_EXTENSIONS = new Set([
+  // Images
+  '.png', '.jpg', '.jpeg', '.gif', '.ico', '.webp', '.bmp', '.tiff',
+  '.svg',
+  // Fonts
+  '.woff', '.woff2', '.ttf', '.otf', '.eot',
+  // Documents
+  '.pdf',
+  // Archives
+  '.zip', '.tar', '.gz', '.rar', '.7z',
+  // Media
+  '.mp3', '.mp4', '.wav', '.avi', '.mov', '.webm', '.ogg',
+  // Binaries
+  '.exe', '.dll', '.so', '.dylib', '.bin',
+  // Plain text (should be served as plain text, not rendered as HTML)
+  '.txt',
+])
+
+/**
+ * Check if a file extension should be served as-is (passthrough).
+ * @param {string} ext
+ * @returns {boolean}
+ */
+function isPassthroughExtension(ext) {
+  return PASSTHROUGH_EXTENSIONS.has(ext.toLowerCase())
+}
+
+/**
+ * Get the Shiki language identifier for a file extension.
+ * @param {string} ext
+ * @returns {string} Language identifier or 'text' for unknown extensions
+ */
+function getLanguageForExtension(ext) {
+  return CODE_EXTENSIONS[ext.toLowerCase()] || 'text'
 }
 
 /**
@@ -262,10 +325,20 @@ export function createServer({ rootPath }) {
           return c.body(content, 200, { 'Content-Type': 'text/html; charset=utf-8' })
         }
 
-        // Other files served with their MIME type
-        const content = await readFile(fullPath)
-        const mimeType = getMimeType(fullPath)
-        return c.body(content, 200, { 'Content-Type': mimeType })
+        // Serve passthrough files (binary, plain text) with their MIME type
+        if (isPassthroughExtension(ext)) {
+          const content = await readFile(fullPath)
+          const mimeType = getMimeType(fullPath)
+          return c.body(content, 200, { 'Content-Type': mimeType })
+        }
+
+        // All other files (text/code) get syntax highlighting
+        const rawContent = await readFile(fullPath, 'utf-8')
+        const lang = getLanguageForExtension(ext)
+        const highlightedCode = await highlightCode(rawContent, lang)
+        const title = normalizedPath || 'Glimpse'
+        const html = wrapInHtmlTemplate(title, highlightedCode)
+        return c.html(html)
       }
 
       if (fileStat.isDirectory()) {
