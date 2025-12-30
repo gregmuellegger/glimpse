@@ -248,7 +248,7 @@ Content here`
     })
 
     describe('renderMarkdown with frontmatter', () => {
-      it('renders frontmatter as a styled section before content', async () => {
+      it('renders frontmatter as an HTML table with key-value pairs', async () => {
         const markdown = `---
 title: My Document
 author: John Doe
@@ -258,10 +258,11 @@ author: John Doe
         const result = await renderMarkdown(markdown)
         // Should contain frontmatter display
         expect(result).toContain('class="frontmatter"')
-        expect(result).toContain('title')
-        expect(result).toContain('My Document')
-        expect(result).toContain('author')
-        expect(result).toContain('John Doe')
+        // Should be rendered as a table with th for keys and td for values
+        expect(result).toContain('<table>')
+        expect(result).toContain('</table>')
+        expect(result).toContain('<tr><th>title</th><td>My Document</td></tr>')
+        expect(result).toContain('<tr><th>author</th><td>John Doe</td></tr>')
         // Should contain the rendered markdown content
         expect(result).toContain('<h1>Hello World</h1>')
         // Frontmatter section should appear before the content
@@ -312,6 +313,96 @@ Content`
         // Date should be formatted, not raw ISO string
         expect(result).toMatch(/2024|Jan|January|01/)
       })
+    })
+  })
+
+  describe('@./path relative path links', () => {
+    it('converts @./path to a clickable link', async () => {
+      const markdown = 'See @./docs/setup.md for details.'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/docs/setup.md" class="pathlink">./docs/setup.md</a>')
+    })
+
+    it('converts @`./path` to a clickable link with code formatting', async () => {
+      const markdown = 'Check @`./src/index.js` for the entry point.'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/src/index.js" class="pathlink"><code>./src/index.js</code></a>')
+    })
+
+    it('handles multiple @./path links in the same line', async () => {
+      const markdown = 'Compare @./file1.md and @./file2.md'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/file1.md" class="pathlink">./file1.md</a>')
+      expect(result).toContain('<a href="/file2.md" class="pathlink">./file2.md</a>')
+    })
+
+    it('handles @./path links with nested directories', async () => {
+      const markdown = 'See @./deep/nested/path/file.txt'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/deep/nested/path/file.txt" class="pathlink">./deep/nested/path/file.txt</a>')
+    })
+
+    it('does not convert @ without ./ prefix', async () => {
+      const markdown = 'Contact @username for help.'
+      const result = await renderMarkdown(markdown)
+      expect(result).not.toContain('<a href')
+      expect(result).toContain('@username')
+    })
+
+    it('does not convert @./path inside code blocks', async () => {
+      const markdown = '```\n@./docs/setup.md\n```'
+      const result = await renderMarkdown(markdown)
+      // Should not have the pathlink class (meaning it wasn't converted)
+      expect(result).not.toContain('class="pathlink"')
+    })
+
+    it('does not convert @./path inside inline code', async () => {
+      const markdown = 'Use `@./docs/setup.md` syntax'
+      const result = await renderMarkdown(markdown)
+      // The @ inside inline code should not be converted to a link
+      // It should remain as code content
+      expect(result).toContain('<code>@./docs/setup.md</code>')
+      expect(result).not.toContain('class="pathlink"')
+    })
+
+    it('escapes HTML in path names', async () => {
+      const markdown = 'See @./docs/<script>.md'
+      const result = await renderMarkdown(markdown)
+      expect(result).not.toContain('<script>')
+      expect(result).toContain('&lt;script&gt;')
+    })
+
+    it('handles @./path at the beginning of a line', async () => {
+      const markdown = '@./README.md has instructions'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/README.md" class="pathlink">./README.md</a>')
+    })
+
+    it('handles @./path at the end of a line', async () => {
+      const markdown = 'Documentation is in @./docs/guide.md'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/docs/guide.md" class="pathlink">./docs/guide.md</a>')
+    })
+
+    it('handles mixed @./path and @`./path` links', async () => {
+      const markdown = 'See @./docs/overview.md and @`./src/main.js`'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/docs/overview.md" class="pathlink">./docs/overview.md</a>')
+      expect(result).toContain('<a href="/src/main.js" class="pathlink"><code>./src/main.js</code></a>')
+    })
+
+    it('handles paths with various file extensions', async () => {
+      const markdown = '@./config.json and @./styles.css and @./script.ts'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/config.json" class="pathlink">./config.json</a>')
+      expect(result).toContain('<a href="/styles.css" class="pathlink">./styles.css</a>')
+      expect(result).toContain('<a href="/script.ts" class="pathlink">./script.ts</a>')
+    })
+
+    it('handles paths without file extension (directories)', async () => {
+      const markdown = 'See @./docs/api for the API documentation'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<a href="/docs/api" class="pathlink">./docs/api</a>')
     })
   })
 })

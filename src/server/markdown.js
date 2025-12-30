@@ -210,6 +210,79 @@ export async function resolveWikilink(linkTarget, options) {
 }
 
 /**
+ * Process @./path links in text, replacing @./path or @`./path` with placeholders.
+ * Skips links inside fenced code blocks and inline code.
+ * Returns the processed text and an array of path link info.
+ *
+ * @param {string} text - Text to process
+ * @returns {{text: string, pathlinks: Array<{path: string, isCode: boolean}>, placeholder: string}}
+ */
+function extractPathlinks(text) {
+  const pathlinks = []
+  const placeholder = '\x00PATHLINK\x00'
+
+  // First, protect fenced code blocks by replacing them temporarily
+  // Note: We protect fenced blocks but NOT inline code like `code`,
+  // because @`./path` uses backticks intentionally
+  const codeBlockPlaceholder = '\x00PATHLINK_CODEBLOCK\x00'
+  const codeBlocks = []
+  const fencedCodeBlockRegex = /```[\s\S]*?```/g
+
+  let protectedText = text.replace(fencedCodeBlockRegex, (match) => {
+    const index = codeBlocks.length
+    codeBlocks.push(match)
+    return `${codeBlockPlaceholder}${index}${codeBlockPlaceholder}`
+  })
+
+  // Match @`./path` (code-styled path link) - must come before plain @./path
+  const codePathlinkRegex = /@`(\.[^`]+)`/g
+  protectedText = protectedText.replace(codePathlinkRegex, (match, path) => {
+    const index = pathlinks.length
+    pathlinks.push({
+      path: path.trim(),
+      isCode: true,
+    })
+    return `${placeholder}${index}${placeholder}`
+  })
+
+  // Now protect remaining inline code that wasn't part of @`./path`
+  const inlineCodePlaceholder = '\x00PATHLINK_INLINECODE\x00'
+  const inlineCodes = []
+  const inlineCodeRegex = /`[^`\n]+`/g
+
+  protectedText = protectedText.replace(inlineCodeRegex, (match) => {
+    const index = inlineCodes.length
+    inlineCodes.push(match)
+    return `${inlineCodePlaceholder}${index}${inlineCodePlaceholder}`
+  })
+
+  // Match @./path (plain path link)
+  // Path ends at whitespace or punctuation that wouldn't be part of a path
+  // Allow most characters including < and > which will be escaped in output
+  const plainPathlinkRegex = /@(\.[^\s|"'`\[\]()]+)/g
+  protectedText = protectedText.replace(plainPathlinkRegex, (match, path) => {
+    const index = pathlinks.length
+    pathlinks.push({
+      path: path.trim(),
+      isCode: false,
+    })
+    return `${placeholder}${index}${placeholder}`
+  })
+
+  // Restore inline code
+  for (let i = 0; i < inlineCodes.length; i++) {
+    protectedText = protectedText.replace(`${inlineCodePlaceholder}${i}${inlineCodePlaceholder}`, inlineCodes[i])
+  }
+
+  // Restore fenced code blocks
+  for (let i = 0; i < codeBlocks.length; i++) {
+    protectedText = protectedText.replace(`${codeBlockPlaceholder}${i}${codeBlockPlaceholder}`, codeBlocks[i])
+  }
+
+  return { text: protectedText, pathlinks, placeholder }
+}
+
+/**
  * Process wikilinks in text, replacing [[target]] or [[target|display]] with placeholders.
  * Skips wikilinks inside fenced code blocks.
  * Returns the processed text and an array of wikilink info for async resolution.
@@ -280,11 +353,14 @@ export async function renderMarkdown(markdown, options = {}) {
     return `${codePlaceholder}${index}${codePlaceholder}`
   }
 
+  // Extract pathlinks before other processing (these work without rootPath)
+  const pathlinkData = extractPathlinks(markdownContent)
+
   // Extract and preserve wikilinks before markdown processing
   // But only if we have the required options for resolution
-  let wikilinkData = { text: markdownContent, wikilinks: [], placeholder: '' }
+  let wikilinkData = { text: pathlinkData.text, wikilinks: [], placeholder: '' }
   if (currentFilePath && rootPath) {
-    wikilinkData = extractWikilinks(markdownContent)
+    wikilinkData = extractWikilinks(pathlinkData.text)
   }
 
   // Configure marked for GitHub Flavored Markdown
@@ -331,6 +407,26 @@ export async function renderMarkdown(markdown, options = {}) {
       }
 
       html = html.replace(`${wikilinkData.placeholder}${i}${wikilinkData.placeholder}`, linkHtml)
+    }
+  }
+
+  // Fourth pass: resolve pathlinks and replace placeholders
+  if (pathlinkData.pathlinks.length > 0) {
+    for (let i = 0; i < pathlinkData.pathlinks.length; i++) {
+      const { path, isCode } = pathlinkData.pathlinks[i]
+      // Convert ./path to /path for href
+      const href = path.startsWith('./') ? path.slice(1) : '/' + path
+      const escapedPath = escapeHtml(path)
+      const escapedHref = escapeHtml(href)
+
+      let linkHtml
+      if (isCode) {
+        linkHtml = `<a href="${escapedHref}" class="pathlink"><code>${escapedPath}</code></a>`
+      } else {
+        linkHtml = `<a href="${escapedHref}" class="pathlink">${escapedPath}</a>`
+      }
+
+      html = html.replace(`${pathlinkData.placeholder}${i}${pathlinkData.placeholder}`, linkHtml)
     }
   }
 
