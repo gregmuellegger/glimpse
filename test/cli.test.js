@@ -9,6 +9,7 @@ describe('parseArgs', () => {
     expect(result.host).toBe('127.0.0.1')
     expect(result.open).toBe(true)
     expect(result.path).toBe('.')
+    expect(result.exclude).toEqual([])
   })
 
   it('parses --port flag', () => {
@@ -84,6 +85,38 @@ describe('parseArgs', () => {
 
     it('throws error when --host is followed by another flag', () => {
       expect(() => parseArgs(['--host', '--port', '3000'])).toThrow('--host requires a value')
+    })
+
+    it('throws error when --exclude flag has no value', () => {
+      expect(() => parseArgs(['--exclude'])).toThrow('--exclude requires a value')
+    })
+
+    it('throws error when --exclude is followed by another flag', () => {
+      expect(() => parseArgs(['--exclude', '--port', '3000'])).toThrow('--exclude requires a value')
+    })
+  })
+
+  describe('--exclude flag', () => {
+    it('parses single --exclude flag', () => {
+      const result = parseArgs(['--exclude', 'dist'])
+      expect(result.exclude).toEqual(['dist'])
+    })
+
+    it('parses -e short flag for exclude', () => {
+      const result = parseArgs(['-e', 'build'])
+      expect(result.exclude).toEqual(['build'])
+    })
+
+    it('accumulates multiple --exclude flags', () => {
+      const result = parseArgs(['--exclude', 'dist', '--exclude', 'build', '-e', 'coverage'])
+      expect(result.exclude).toEqual(['dist', 'build', 'coverage'])
+    })
+
+    it('combines exclude with other flags', () => {
+      const result = parseArgs(['-p', '3000', '--exclude', 'dist', '/my/dir'])
+      expect(result.port).toBe(3000)
+      expect(result.exclude).toEqual(['dist'])
+      expect(result.path).toBe('/my/dir')
     })
   })
 })

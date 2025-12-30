@@ -25,7 +25,7 @@ function getNextValue(args, currentIndex, flagName) {
 /**
  * Parse command-line arguments for the glimpse CLI.
  * @param {string[]} args - Command line arguments (without node and script path)
- * @returns {{ port: number, host: string, open: boolean, path: string }}
+ * @returns {{ port: number, host: string, open: boolean, path: string, exclude: string[] }}
  */
 export function parseArgs(args) {
   const result = {
@@ -33,6 +33,7 @@ export function parseArgs(args) {
     host: '127.0.0.1',
     open: true,
     path: '.',
+    exclude: [],
   }
 
   for (let i = 0; i < args.length; i++) {
@@ -48,6 +49,9 @@ export function parseArgs(args) {
       i++ // consume the value
     } else if (arg === '--host') {
       result.host = getNextValue(args, i, arg)
+      i++ // consume the value
+    } else if (arg === '--exclude' || arg === '-e') {
+      result.exclude.push(getNextValue(args, i, arg))
       i++ // consume the value
     } else if (arg === '--open') {
       result.open = true
