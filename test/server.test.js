@@ -460,4 +460,76 @@ describe('createServer', () => {
       expect(await response.text()).toBe('<h1>Raw HTML</h1>')
     })
   })
+
+  describe('code file rendering', () => {
+    it('renders JavaScript files with syntax highlighting', async () => {
+      await writeFile(join(testDir, 'script.js'), 'const x = 1;\nfunction hello() { return "world"; }')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/script.js`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('shiki')
+      expect(html).toContain('const')
+      expect(html).toContain('function')
+    })
+
+    it('renders Python files with syntax highlighting', async () => {
+      await writeFile(join(testDir, 'script.py'), 'def hello():\n    print("world")')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/script.py`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('shiki')
+      expect(html).toContain('def')
+    })
+
+    it('renders TypeScript files with syntax highlighting', async () => {
+      await writeFile(join(testDir, 'app.ts'), 'const x: number = 1;')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/app.ts`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('shiki')
+    })
+
+    it('renders files with unknown extensions as plain text with highlighting', async () => {
+      await writeFile(join(testDir, 'config.xyz'), 'some config content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/config.xyz`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<!DOCTYPE html>')
+      expect(html).toContain('some config content')
+    })
+  })
 })
