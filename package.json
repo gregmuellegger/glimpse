@@ -1,0 +1,29 @@
+{
+  "name": "glimpse",
+  "version": "0.1.0",
+  "description": "Fast, keyboard-driven local file viewer",
+  "type": "module",
+  "bin": {
+    "glimpse": "./bin/glimpse.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "node esbuild.config.js",
+    "start": "node bin/glimpse.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "chokidar": "^4.0.3",
+    "hono": "^4.6.16",
+    "shiki": "^1.26.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2",
+    "preact": "^10.25.4",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
