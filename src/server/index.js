@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
-import { readFile, stat, readdir } from 'node:fs/promises'
+import { readFile, stat, readdir, access } from 'node:fs/promises'
 import { join, resolve, normalize, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -37,6 +37,27 @@ const MIME_TYPES = {
 function getMimeType(filePath) {
   const ext = filePath.substring(filePath.lastIndexOf('.')).toLowerCase()
   return MIME_TYPES[ext] || 'application/octet-stream'
+}
+
+// Priority order for directory index files
+const INDEX_FILES = ['README.md', 'index.md', 'index.html']
+
+/**
+ * Find the first existing index file in a directory.
+ * @param {string} dirPath - Absolute path to the directory
+ * @returns {Promise<string|null>} - The index file name if found, null otherwise
+ */
+async function findIndexFile(dirPath) {
+  for (const indexFile of INDEX_FILES) {
+    const indexPath = join(dirPath, indexFile)
+    try {
+      await access(indexPath)
+      return indexFile
+    } catch {
+      // File doesn't exist, try next
+    }
+  }
+  return null
 }
 
 /**
@@ -139,7 +160,16 @@ export function createServer({ rootPath }) {
           return c.redirect(`${urlPath}/`, 301)
         }
 
-        // Read directory contents
+        // Check for index files in priority order: README.md > index.md > index.html
+        const indexFile = await findIndexFile(fullPath)
+        if (indexFile) {
+          const indexPath = join(fullPath, indexFile)
+          const content = await readFile(indexPath)
+          const mimeType = getMimeType(indexPath)
+          return c.body(content, 200, { 'Content-Type': mimeType })
+        }
+
+        // Fall back to directory listing when no index file exists
         const dirEntries = await readdir(fullPath, { withFileTypes: true })
         const entries = dirEntries.map((entry) => ({
           name: entry.name,

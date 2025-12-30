@@ -204,6 +204,90 @@ describe('createServer', () => {
     })
   })
 
+  describe('directory index file priority', () => {
+    it('serves README.md when directory contains README.md', async () => {
+      await writeFile(join(testDir, 'README.md'), '# Hello from README')
+      await writeFile(join(testDir, 'index.md'), '# Hello from index.md')
+      await writeFile(join(testDir, 'index.html'), '<h1>Hello from index.html</h1>')
+      await writeFile(join(testDir, 'other.txt'), 'other content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/markdown/)
+      expect(await response.text()).toBe('# Hello from README')
+    })
+
+    it('serves index.md when directory has no README.md but has index.md', async () => {
+      await writeFile(join(testDir, 'index.md'), '# Hello from index.md')
+      await writeFile(join(testDir, 'index.html'), '<h1>Hello from index.html</h1>')
+      await writeFile(join(testDir, 'other.txt'), 'other content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/markdown/)
+      expect(await response.text()).toBe('# Hello from index.md')
+    })
+
+    it('serves index.html when directory has no README.md or index.md', async () => {
+      await writeFile(join(testDir, 'index.html'), '<h1>Hello from index.html</h1>')
+      await writeFile(join(testDir, 'other.txt'), 'other content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+      expect(await response.text()).toBe('<h1>Hello from index.html</h1>')
+    })
+
+    it('shows directory listing when no index files exist', async () => {
+      await writeFile(join(testDir, 'file1.txt'), 'content1')
+      await writeFile(join(testDir, 'file2.txt'), 'content2')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<ul>')
+      expect(html).toContain('file1.txt')
+      expect(html).toContain('file2.txt')
+    })
+
+    it('applies index file priority in subdirectories', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+      await writeFile(join(testDir, 'subdir', 'index.md'), '# Subdir index')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/subdir/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/markdown/)
+      expect(await response.text()).toBe('# Subdir index')
+    })
+  })
+
   describe('client bundle serving at /_glimpse/', () => {
     it('serves client bundle at /_glimpse/client.js', async () => {
       const { app, start } = createServer({ rootPath: testDir })
