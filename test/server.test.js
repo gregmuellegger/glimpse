@@ -40,4 +40,79 @@ describe('createServer', () => {
     expect(address.port).toBeGreaterThan(0)
     expect(address.address).toBe('127.0.0.1')
   })
+
+  describe('static file serving', () => {
+    it('serves a text file with correct content and content-type', async () => {
+      await writeFile(join(testDir, 'hello.txt'), 'Hello, World!')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/hello.txt`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/plain/)
+      expect(await response.text()).toBe('Hello, World!')
+    })
+
+    it('serves an HTML file with correct content-type', async () => {
+      await writeFile(join(testDir, 'page.html'), '<h1>Test</h1>')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/page.html`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+      expect(await response.text()).toBe('<h1>Test</h1>')
+    })
+
+    it('serves files from subdirectories', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+      await writeFile(join(testDir, 'subdir', 'nested.txt'), 'Nested content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/subdir/nested.txt`)
+
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('Nested content')
+    })
+
+    it('returns 404 for non-existent files', async () => {
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/nonexistent.txt`)
+
+      expect(response.status).toBe(404)
+    })
+
+    it('prevents path traversal attacks', async () => {
+      // Create a file outside the root directory
+      const outsideFile = join(tmpdir(), 'outside-glimpse-test.txt')
+      await writeFile(outsideFile, 'Secret content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      // Try to access file outside root via path traversal
+      const response = await fetch(`http://127.0.0.1:${port}/../outside-glimpse-test.txt`)
+
+      // Should either 404 or 400, but NOT return the content
+      expect(response.status).toBeGreaterThanOrEqual(400)
+      const text = await response.text()
+      expect(text).not.toBe('Secret content')
+
+      // Clean up
+      await rm(outsideFile, { force: true })
+    })
+  })
 })
