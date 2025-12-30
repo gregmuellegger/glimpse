@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, stat, readdir } from 'node:fs/promises'
 import { join, resolve, normalize } from 'node:path'
 
 // Common MIME types
@@ -35,6 +35,52 @@ function getMimeType(filePath) {
 }
 
 /**
+ * Generate HTML for directory listing.
+ * @param {string} urlPath - The URL path being viewed
+ * @param {Array<{name: string, isDirectory: boolean}>} entries
+ * @returns {string}
+ */
+function renderDirectoryListing(urlPath, entries) {
+  const isRoot = urlPath === '/' || urlPath === ''
+
+  let html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Index of ${urlPath || '/'}</title>
+</head>
+<body>
+  <h1>Index of ${urlPath || '/'}</h1>
+  <ul>
+`
+
+  // Add parent directory link if not at root
+  if (!isRoot) {
+    html += `    <li><a href="..">..</a></li>\n`
+  }
+
+  // Sort entries: directories first, then files, both alphabetically
+  const sorted = [...entries].sort((a, b) => {
+    if (a.isDirectory !== b.isDirectory) {
+      return a.isDirectory ? -1 : 1
+    }
+    return a.name.localeCompare(b.name)
+  })
+
+  for (const entry of sorted) {
+    const displayName = entry.isDirectory ? `${entry.name}/` : entry.name
+    const href = entry.isDirectory ? `${entry.name}/` : entry.name
+    html += `    <li><a href="${href}">${displayName}</a></li>\n`
+  }
+
+  html += `  </ul>
+</body>
+</html>`
+
+  return html
+}
+
+/**
  * Create a Glimpse server instance.
  * @param {{ rootPath: string }} options
  * @returns {{ app: Hono, start: (opts: { port: number, host: string }) => Promise<import('http').Server> }}
@@ -65,7 +111,23 @@ export function createServer({ rootPath }) {
         return c.body(content, 200, { 'Content-Type': mimeType })
       }
 
-      // Will handle directories in a later task
+      if (fileStat.isDirectory()) {
+        // Redirect to add trailing slash if missing
+        if (!urlPath.endsWith('/')) {
+          return c.redirect(`${urlPath}/`, 301)
+        }
+
+        // Read directory contents
+        const dirEntries = await readdir(fullPath, { withFileTypes: true })
+        const entries = dirEntries.map((entry) => ({
+          name: entry.name,
+          isDirectory: entry.isDirectory(),
+        }))
+
+        const html = renderDirectoryListing(urlPath, entries)
+        return c.html(html)
+      }
+
       return c.notFound()
     } catch {
       return c.notFound()

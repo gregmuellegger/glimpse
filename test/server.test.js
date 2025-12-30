@@ -115,4 +115,92 @@ describe('createServer', () => {
       await rm(outsideFile, { force: true })
     })
   })
+
+  describe('directory listing', () => {
+    it('returns HTML directory listing for a directory', async () => {
+      await writeFile(join(testDir, 'file1.txt'), 'content1')
+      await writeFile(join(testDir, 'file2.md'), 'content2')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+
+      const html = await response.text()
+      expect(html).toContain('<ul>')
+      expect(html).toContain('file1.txt')
+      expect(html).toContain('file2.md')
+    })
+
+    it('lists subdirectories with trailing slash', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      const html = await response.text()
+      expect(html).toContain('subdir/')
+      expect(html).toContain('href="subdir/"')
+    })
+
+    it('shows directory listing for subdirectory', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+      await writeFile(join(testDir, 'subdir', 'inner.txt'), 'inner content')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/subdir/`)
+
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      expect(html).toContain('inner.txt')
+    })
+
+    it('shows parent directory link for subdirectories', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/subdir/`)
+
+      const html = await response.text()
+      expect(html).toContain('..')
+      expect(html).toContain('href=".."')
+    })
+
+    it('does not show parent link at root', async () => {
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/`)
+
+      const html = await response.text()
+      expect(html).not.toContain('href=".."')
+    })
+
+    it('redirects directory without trailing slash to add slash', async () => {
+      await mkdir(join(testDir, 'subdir'), { recursive: true })
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/subdir`, { redirect: 'manual' })
+
+      expect(response.status).toBe(301)
+      expect(response.headers.get('location')).toBe('/subdir/')
+    })
+  })
 })
