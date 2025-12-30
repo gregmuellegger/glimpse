@@ -39,13 +39,21 @@ export function shouldHandleShortcut(event, requiresModifier) {
  *   onToggleSidebar: () => void,
  *   onOpenFilePicker: () => void,
  *   onCloseModal: () => void,
+ *   onFocusSearch?: () => void,
  * }} handlers
  * @returns {(event: KeyboardEvent) => void}
  */
 export function createKeyboardHandler(handlers) {
   return (event) => {
-    const { key, ctrlKey, metaKey } = event
+    const { key, ctrlKey, metaKey, shiftKey } = event
     const hasModifier = ctrlKey || metaKey
+
+    // Ctrl/Cmd+Shift+F: Focus search (works everywhere including inputs)
+    if ((key === 'f' || key === 'F') && hasModifier && shiftKey) {
+      event.preventDefault()
+      handlers.onFocusSearch?.()
+      return
+    }
 
     // Ctrl/Cmd+P: Open file picker
     if ((key === 'p' || key === 'P') && hasModifier) {
@@ -58,6 +66,15 @@ export function createKeyboardHandler(handlers) {
     if (key === 'Escape') {
       event.preventDefault()
       handlers.onCloseModal()
+      return
+    }
+
+    // /: Focus search (only outside inputs)
+    if (key === '/' && !hasModifier) {
+      if (shouldHandleShortcut(event, false)) {
+        event.preventDefault()
+        handlers.onFocusSearch?.()
+      }
       return
     }
 

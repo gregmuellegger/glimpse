@@ -79,6 +79,7 @@ describe('keyboard shortcuts', () => {
         onToggleSidebar: vi.fn(),
         onOpenFilePicker: vi.fn(),
         onCloseModal: vi.fn(),
+        onFocusSearch: vi.fn(),
       }
     })
 
@@ -208,6 +209,91 @@ describe('keyboard shortcuts', () => {
       expect(handlers.onOpenFilePicker).not.toHaveBeenCalled()
       expect(handlers.onCloseModal).not.toHaveBeenCalled()
       expect(event.preventDefault).not.toHaveBeenCalled()
+    })
+
+    it('calls onFocusSearch when / is pressed outside input', () => {
+      const handler = createKeyboardHandler(handlers)
+      const event = {
+        key: '/',
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        target: { tagName: 'DIV', isContentEditable: false },
+        preventDefault: vi.fn(),
+      }
+
+      handler(event)
+
+      expect(handlers.onFocusSearch).toHaveBeenCalledTimes(1)
+      expect(event.preventDefault).toHaveBeenCalled()
+    })
+
+    it('does not call onFocusSearch when / is pressed in input', () => {
+      const handler = createKeyboardHandler(handlers)
+      const event = {
+        key: '/',
+        ctrlKey: false,
+        metaKey: false,
+        shiftKey: false,
+        target: { tagName: 'INPUT', isContentEditable: false },
+        preventDefault: vi.fn(),
+      }
+
+      handler(event)
+
+      expect(handlers.onFocusSearch).not.toHaveBeenCalled()
+      expect(event.preventDefault).not.toHaveBeenCalled()
+    })
+
+    it('calls onFocusSearch when Ctrl+Shift+F is pressed', () => {
+      const handler = createKeyboardHandler(handlers)
+      const event = {
+        key: 'F',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: true,
+        target: { tagName: 'DIV', isContentEditable: false },
+        preventDefault: vi.fn(),
+      }
+
+      handler(event)
+
+      expect(handlers.onFocusSearch).toHaveBeenCalledTimes(1)
+      expect(event.preventDefault).toHaveBeenCalled()
+    })
+
+    it('calls onFocusSearch when Ctrl+Shift+F is pressed even in input', () => {
+      const handler = createKeyboardHandler(handlers)
+      const event = {
+        key: 'F',
+        ctrlKey: true,
+        metaKey: false,
+        shiftKey: true,
+        target: { tagName: 'INPUT', isContentEditable: false },
+        preventDefault: vi.fn(),
+      }
+
+      handler(event)
+
+      expect(handlers.onFocusSearch).toHaveBeenCalledTimes(1)
+      expect(event.preventDefault).toHaveBeenCalled()
+    })
+
+    it('calls onFocusSearch when Cmd+Shift+F is pressed (Mac)', () => {
+      const handler = createKeyboardHandler(handlers)
+      const event = {
+        key: 'F',
+        ctrlKey: false,
+        metaKey: true,
+        shiftKey: true,
+        target: { tagName: 'DIV', isContentEditable: false },
+        preventDefault: vi.fn(),
+      }
+
+      handler(event)
+
+      expect(handlers.onFocusSearch).toHaveBeenCalledTimes(1)
+      expect(event.preventDefault).toHaveBeenCalled()
     })
   })
 })
