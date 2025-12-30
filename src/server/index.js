@@ -3,10 +3,12 @@ import { serve } from '@hono/node-server'
 import { readFile, stat, readdir, access } from 'node:fs/promises'
 import { join, resolve, normalize, dirname, extname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { spawn } from 'node:child_process'
 import { WebSocketServer } from 'ws'
 import { renderMarkdown, highlightCode } from './markdown.js'
 import { createFileWatcher } from './file-watcher.js'
 import { ripgrepSearch } from './search.js'
+import { createRendererMap } from './renderer.js'
 
 // Default patterns to exclude from file index
 const DEFAULT_EXCLUDES = ['.git', 'node_modules', '.env', '.envrc']
@@ -199,6 +201,49 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+/**
+ * Execute a custom renderer command with file content piped to stdin.
+ * @param {string} command - The shell command to execute
+ * @param {string} input - The file content to pipe to stdin
+ * @returns {Promise<{ stdout: string, stderr: string, exitCode: number }>}
+ */
+function executeRenderer(command, input) {
+  return new Promise((resolve) => {
+    // Parse command into program and arguments
+    const parts = command.split(/\s+/)
+    const program = parts[0]
+    const args = parts.slice(1)
+
+    const proc = spawn(program, args, {
+      shell: false,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+
+    let stdout = ''
+    let stderr = ''
+
+    proc.stdout.on('data', (data) => {
+      stdout += data.toString()
+    })
+
+    proc.stderr.on('data', (data) => {
+      stderr += data.toString()
+    })
+
+    proc.on('error', (err) => {
+      resolve({ stdout: '', stderr: err.message, exitCode: 1 })
+    })
+
+    proc.on('close', (exitCode) => {
+      resolve({ stdout, stderr, exitCode: exitCode ?? 0 })
+    })
+
+    // Write input to stdin and close it
+    proc.stdin.write(input)
+    proc.stdin.end()
+  })
 }
 
 /**
@@ -454,15 +499,18 @@ function createBasicAuthMiddleware(credentials) {
 
 /**
  * Create a Glimpse server instance.
- * @param {{ rootPath: string, excludePatterns?: string[], basicAuth?: string }} options
+ * @param {{ rootPath: string, excludePatterns?: string[], basicAuth?: string, renderers?: string[] }} options
  * @returns {{ app: Hono, start: (opts: { port: number, host: string }) => Promise<import('http').Server> }}
  */
-export function createServer({ rootPath, excludePatterns = [], basicAuth }) {
+export function createServer({ rootPath, excludePatterns = [], basicAuth, renderers = [] }) {
   const absoluteRoot = resolve(rootPath)
   const app = new Hono()
 
   // Combine default and custom exclude patterns
   const allExcludePatterns = [...DEFAULT_EXCLUDES, ...excludePatterns]
+
+  // Create renderer map from specs
+  const rendererMap = createRendererMap(renderers)
 
   // Apply basic auth middleware if configured
   if (basicAuth) {
@@ -561,6 +609,55 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth }) {
 
       if (fileStat.isFile()) {
         const ext = extname(fullPath).toLowerCase()
+
+        // Check for custom renderer for this file extension
+        const renderer = rendererMap.get(ext)
+        if (renderer) {
+          const rawContent = await readFile(fullPath, 'utf-8')
+          const result = await executeRenderer(renderer.command, rawContent)
+
+          if (result.exitCode !== 0) {
+            return c.text(`Renderer failed: ${result.stderr}`, 500)
+          }
+
+          const title = normalizedPath || 'Glimpse'
+
+          // Handle different output types
+          switch (renderer.outputType) {
+            case 'svg': {
+              // Embed SVG directly in the page
+              const content = `<div class="rendered-content svg-content">${result.stdout}</div>`
+              const html = wrapInHtmlTemplate(title, content)
+              return c.html(html)
+            }
+            case 'html': {
+              // Embed HTML content in the page template
+              const content = `<div class="rendered-content html-content">${result.stdout}</div>`
+              const html = wrapInHtmlTemplate(title, content)
+              return c.html(html)
+            }
+            case 'image': {
+              // Return as image (base64 data URL would be better, but for now return raw)
+              return c.body(Buffer.from(result.stdout), 200, { 'Content-Type': 'image/png' })
+            }
+            case 'markdown': {
+              // Render the output as markdown
+              const renderedContent = await renderMarkdown(result.stdout, {
+                currentFilePath: fullPath,
+                rootPath: absoluteRoot,
+              })
+              const html = wrapInHtmlTemplate(title, renderedContent)
+              return c.html(html)
+            }
+            case 'text':
+            default: {
+              // Syntax highlight as plain text
+              const highlightedCode = await highlightCode(result.stdout, 'text')
+              const html = wrapInHtmlTemplate(title, highlightedCode)
+              return c.html(html)
+            }
+          }
+        }
 
         // Render markdown files to HTML
         if (ext === '.md') {

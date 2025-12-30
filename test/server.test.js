@@ -823,4 +823,115 @@ describe('createServer', () => {
       expect(response.status).toBe(401)
     })
   })
+
+  describe('custom renderers', () => {
+    it('uses custom renderer for matching file extension', async () => {
+      // Create a file that will be processed by a custom renderer
+      await writeFile(join(testDir, 'diagram.upper'), 'hello world')
+
+      // Use 'tr' to convert to uppercase as a simple test renderer
+      const { app, start } = createServer({
+        rootPath: testDir,
+        renderers: ['.upper=tr a-z A-Z:text'],
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/diagram.upper`)
+
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      // Should contain the transformed output (uppercase)
+      expect(html).toContain('HELLO WORLD')
+    })
+
+    it('renders custom renderer SVG output in image container', async () => {
+      // Create a file with content that our mock "renderer" will process
+      await writeFile(join(testDir, 'test.svg-src'), '<svg><rect/></svg>')
+
+      // Use 'cat' as a passthrough "renderer" that outputs SVG
+      const { app, start } = createServer({
+        rootPath: testDir,
+        renderers: ['.svg-src=cat:svg'],
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/test.svg-src`)
+
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      // SVG output should be embedded in the page
+      expect(html).toContain('<svg><rect/></svg>')
+    })
+
+    it('renders custom renderer HTML output directly', async () => {
+      await writeFile(join(testDir, 'doc.html-src'), '<h1>Custom HTML</h1>')
+
+      const { app, start } = createServer({
+        rootPath: testDir,
+        renderers: ['.html-src=cat:html'],
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/doc.html-src`)
+
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      expect(html).toContain('<h1>Custom HTML</h1>')
+    })
+
+    it('pipes file content to renderer stdin', async () => {
+      // Create a file with specific content
+      await writeFile(join(testDir, 'input.rev'), 'abc123')
+
+      // Use 'rev' to reverse the content (proves stdin piping works)
+      const { app, start } = createServer({
+        rootPath: testDir,
+        renderers: ['.rev=rev:text'],
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/input.rev`)
+
+      expect(response.status).toBe(200)
+      const html = await response.text()
+      // 'rev' reverses each line, so 'abc123' becomes '321cba'
+      expect(html).toContain('321cba')
+    })
+
+    it('falls back to normal handling when no renderer matches', async () => {
+      await writeFile(join(testDir, 'normal.txt'), 'plain text content')
+
+      const { app, start } = createServer({
+        rootPath: testDir,
+        renderers: ['.special=echo special:text'],
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/normal.txt`)
+
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('plain text content')
+    })
+
+    it('handles renderer command failure gracefully', async () => {
+      await writeFile(join(testDir, 'fail.bad'), 'content')
+
+      const { app, start } = createServer({
+        rootPath: testDir,
+        renderers: ['.bad=nonexistent-command-xyz:text'],
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/fail.bad`)
+
+      // Should return an error status or error message
+      expect(response.status).toBeGreaterThanOrEqual(400)
+    })
+  })
 })
