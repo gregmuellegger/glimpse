@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderMarkdown } from '../src/server/markdown.js'
+import { renderMarkdown, parseFrontmatter } from '../src/server/markdown.js'
 
 describe('renderMarkdown', () => {
   describe('basic markdown to HTML', () => {
@@ -192,6 +192,125 @@ describe('renderMarkdown', () => {
         const result = await renderMarkdown(markdown)
         expect(result).not.toContain('<b>Bold</b>')
         expect(result).toContain('&lt;b&gt;Bold&lt;/b&gt;')
+      })
+    })
+  })
+
+  describe('YAML frontmatter', () => {
+    describe('parseFrontmatter', () => {
+      it('extracts frontmatter data and content from markdown', () => {
+        const markdown = `---
+title: My Document
+author: John Doe
+---
+
+# Content starts here`
+        const result = parseFrontmatter(markdown)
+        expect(result.data).toEqual({ title: 'My Document', author: 'John Doe' })
+        expect(result.content.trim()).toBe('# Content starts here')
+      })
+
+      it('returns empty data when no frontmatter present', () => {
+        const markdown = '# Just a heading\n\nSome content'
+        const result = parseFrontmatter(markdown)
+        expect(result.data).toEqual({})
+        expect(result.content).toBe(markdown)
+      })
+
+      it('handles complex frontmatter values', () => {
+        const markdown = `---
+title: Test Doc
+date: 2024-01-15
+tags:
+  - documentation
+  - guide
+nested:
+  key: value
+---
+
+Content`
+        const result = parseFrontmatter(markdown)
+        expect(result.data.title).toBe('Test Doc')
+        expect(result.data.date).toBeInstanceOf(Date)
+        expect(result.data.tags).toEqual(['documentation', 'guide'])
+        expect(result.data.nested).toEqual({ key: 'value' })
+      })
+
+      it('handles empty frontmatter', () => {
+        const markdown = `---
+---
+
+Content here`
+        const result = parseFrontmatter(markdown)
+        expect(result.data).toEqual({})
+        expect(result.content.trim()).toBe('Content here')
+      })
+    })
+
+    describe('renderMarkdown with frontmatter', () => {
+      it('renders frontmatter as a styled section before content', async () => {
+        const markdown = `---
+title: My Document
+author: John Doe
+---
+
+# Hello World`
+        const result = await renderMarkdown(markdown)
+        // Should contain frontmatter display
+        expect(result).toContain('class="frontmatter"')
+        expect(result).toContain('title')
+        expect(result).toContain('My Document')
+        expect(result).toContain('author')
+        expect(result).toContain('John Doe')
+        // Should contain the rendered markdown content
+        expect(result).toContain('<h1>Hello World</h1>')
+        // Frontmatter section should appear before the content
+        const frontmatterPos = result.indexOf('class="frontmatter"')
+        const contentPos = result.indexOf('<h1>Hello World</h1>')
+        expect(frontmatterPos).toBeLessThan(contentPos)
+      })
+
+      it('renders markdown normally when no frontmatter present', async () => {
+        const markdown = '# Just a heading'
+        const result = await renderMarkdown(markdown)
+        expect(result).not.toContain('class="frontmatter"')
+        expect(result).toContain('<h1>Just a heading</h1>')
+      })
+
+      it('renders array values as comma-separated list', async () => {
+        const markdown = `---
+tags: [one, two, three]
+---
+
+Content`
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('tags')
+        expect(result).toContain('one')
+        expect(result).toContain('two')
+        expect(result).toContain('three')
+      })
+
+      it('escapes HTML in frontmatter values', async () => {
+        const markdown = `---
+title: <script>alert('xss')</script>
+---
+
+Content`
+        const result = await renderMarkdown(markdown)
+        expect(result).not.toContain('<script>')
+        expect(result).toContain('&lt;script&gt;')
+      })
+
+      it('formats date values readably', async () => {
+        const markdown = `---
+date: 2024-01-15
+---
+
+Content`
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('date')
+        // Date should be formatted, not raw ISO string
+        expect(result).toMatch(/2024|Jan|January|01/)
       })
     })
   })

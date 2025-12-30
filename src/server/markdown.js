@@ -2,6 +2,7 @@ import { marked } from 'marked'
 import { createHighlighter } from 'shiki'
 import { readdir, stat } from 'node:fs/promises'
 import { join, dirname, relative, basename, extname } from 'node:path'
+import matter from 'gray-matter'
 
 // Singleton highlighter instance
 let highlighterPromise = null
@@ -55,6 +56,62 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
+}
+
+/**
+ * Parse YAML frontmatter from markdown content.
+ * @param {string} markdown - The markdown content with possible frontmatter
+ * @returns {{data: object, content: string}} - Parsed frontmatter data and remaining content
+ */
+export function parseFrontmatter(markdown) {
+  const parsed = matter(markdown)
+  return {
+    data: parsed.data,
+    content: parsed.content,
+  }
+}
+
+/**
+ * Format a frontmatter value for display.
+ * @param {any} value - The value to format
+ * @returns {string} - Formatted and HTML-escaped string
+ */
+function formatFrontmatterValue(value) {
+  if (value instanceof Date) {
+    return escapeHtml(value.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }))
+  }
+  if (Array.isArray(value)) {
+    return value.map(v => escapeHtml(String(v))).join(', ')
+  }
+  if (typeof value === 'object' && value !== null) {
+    return escapeHtml(JSON.stringify(value))
+  }
+  return escapeHtml(String(value))
+}
+
+/**
+ * Render frontmatter data as HTML.
+ * @param {object} data - The frontmatter data object
+ * @returns {string} - HTML representation of the frontmatter
+ */
+function renderFrontmatterHtml(data) {
+  if (!data || Object.keys(data).length === 0) {
+    return ''
+  }
+
+  const rows = Object.entries(data).map(([key, value]) => {
+    return `<tr><th>${escapeHtml(key)}</th><td>${formatFrontmatterValue(value)}</td></tr>`
+  }).join('\n')
+
+  return `<div class="frontmatter">
+<table>
+${rows}
+</table>
+</div>`
 }
 
 /**
@@ -207,6 +264,9 @@ function extractWikilinks(text) {
 export async function renderMarkdown(markdown, options = {}) {
   const { currentFilePath, rootPath } = options
 
+  // Parse frontmatter before processing
+  const { data: frontmatterData, content: markdownContent } = parseFrontmatter(markdown)
+
   // Create a custom renderer for code blocks
   const renderer = new marked.Renderer()
 
@@ -222,9 +282,9 @@ export async function renderMarkdown(markdown, options = {}) {
 
   // Extract and preserve wikilinks before markdown processing
   // But only if we have the required options for resolution
-  let wikilinkData = { text: markdown, wikilinks: [], placeholder: '' }
+  let wikilinkData = { text: markdownContent, wikilinks: [], placeholder: '' }
   if (currentFilePath && rootPath) {
-    wikilinkData = extractWikilinks(markdown)
+    wikilinkData = extractWikilinks(markdownContent)
   }
 
   // Configure marked for GitHub Flavored Markdown
@@ -272,6 +332,12 @@ export async function renderMarkdown(markdown, options = {}) {
 
       html = html.replace(`${wikilinkData.placeholder}${i}${wikilinkData.placeholder}`, linkHtml)
     }
+  }
+
+  // Prepend frontmatter HTML if present
+  const frontmatterHtml = renderFrontmatterHtml(frontmatterData)
+  if (frontmatterHtml) {
+    html = frontmatterHtml + '\n' + html
   }
 
   return html
