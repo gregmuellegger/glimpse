@@ -18,8 +18,7 @@ next_id: 6
 
 ## In Progress
 
-- [#2 -- Markdown rendering pipeline](./tasks/2-markdown-rendering.md)
-
 ## Closed
 
+- [#2 -- Markdown rendering pipeline](./tasks/2-markdown-rendering.md)
 - [#1 -- Project scaffolding and basic server](./tasks/1-project-scaffold.md)

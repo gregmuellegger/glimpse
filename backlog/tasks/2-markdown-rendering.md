@@ -1,6 +1,6 @@
 ---
 id: 2
-status: in_progress
+status: closed
 branch: 2-markdown-rendering
 created: 2024-12-30
 updated: 2024-12-30
@@ -12,16 +12,16 @@ Server-side markdown to HTML rendering with syntax highlighting, wikilinks, and 
 
 ## ACs
 
-- [ ] Markdown files rendered to HTML (GitHub Flavored Markdown)
-- [ ] Syntax highlighting for code blocks via Shiki
-- [ ] Wikilinks `[[page]]` resolved Obsidian-style (shortest path)
-- [ ] Mermaid blocks passed through for client-side rendering
-- [ ] Graphviz/dot blocks passed through for client-side rendering
-- [ ] Client-side mermaid.js renders diagrams after page load
-- [ ] Client-side viz.js renders Graphviz diagrams
-- [ ] Code files (non-markdown) displayed with syntax highlighting
-- [ ] HTML files served as-is
-- [ ] All features developed with TDD
+- [x] Markdown files rendered to HTML (GitHub Flavored Markdown)
+- [x] Syntax highlighting for code blocks via Shiki
+- [x] Wikilinks `[[page]]` resolved Obsidian-style (shortest path)
+- [x] Mermaid blocks passed through for client-side rendering
+- [x] Graphviz/dot blocks passed through for client-side rendering
+- [x] Client-side mermaid.js renders diagrams after page load
+- [x] Client-side viz.js renders Graphviz diagrams
+- [x] Code files (non-markdown) displayed with syntax highlighting
+- [x] HTML files served as-is
+- [x] All features developed with TDD
 
 ## Spec
 
