@@ -25,7 +25,7 @@ function getNextValue(args, currentIndex, flagName) {
 /**
  * Parse command-line arguments for the glimpse CLI.
  * @param {string[]} args - Command line arguments (without node and script path)
- * @returns {{ port: number, host: string, open: boolean, path: string, exclude: string[] }}
+ * @returns {{ port: number, host: string, open: boolean, path: string, exclude: string[], basicAuth: string|null, render: string[] }}
  */
 export function parseArgs(args) {
   const result = {
@@ -34,6 +34,8 @@ export function parseArgs(args) {
     open: true,
     path: '.',
     exclude: [],
+    basicAuth: null,
+    render: [],
   }
 
   for (let i = 0; i < args.length; i++) {
@@ -52,6 +54,12 @@ export function parseArgs(args) {
       i++ // consume the value
     } else if (arg === '--exclude' || arg === '-e') {
       result.exclude.push(getNextValue(args, i, arg))
+      i++ // consume the value
+    } else if (arg === '--basicauth') {
+      result.basicAuth = getNextValue(args, i, arg)
+      i++ // consume the value
+    } else if (arg === '--render' || arg === '-r') {
+      result.render.push(getNextValue(args, i, arg))
       i++ // consume the value
     } else if (arg === '--open') {
       result.open = true

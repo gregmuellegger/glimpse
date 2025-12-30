@@ -652,4 +652,83 @@ describe('createServer', () => {
       expect(results[1].line).toBe(3)
     })
   })
+
+  describe('basic auth', () => {
+    it('allows access without credentials when auth is disabled', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'Hello')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/test.txt`)
+
+      expect(response.status).toBe(200)
+    })
+
+    it('returns 401 when auth is enabled and no credentials provided', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'Hello')
+
+      const { app, start } = createServer({
+        rootPath: testDir,
+        basicAuth: 'user:pass',
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/test.txt`)
+
+      expect(response.status).toBe(401)
+      expect(response.headers.get('www-authenticate')).toContain('Basic')
+    })
+
+    it('returns 401 when auth is enabled and wrong credentials provided', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'Hello')
+
+      const { app, start } = createServer({
+        rootPath: testDir,
+        basicAuth: 'user:pass',
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const credentials = Buffer.from('wrong:credentials').toString('base64')
+      const response = await fetch(`http://127.0.0.1:${port}/test.txt`, {
+        headers: { Authorization: `Basic ${credentials}` },
+      })
+
+      expect(response.status).toBe(401)
+    })
+
+    it('allows access when correct credentials provided', async () => {
+      await writeFile(join(testDir, 'test.txt'), 'Hello')
+
+      const { app, start } = createServer({
+        rootPath: testDir,
+        basicAuth: 'user:pass',
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const credentials = Buffer.from('user:pass').toString('base64')
+      const response = await fetch(`http://127.0.0.1:${port}/test.txt`, {
+        headers: { Authorization: `Basic ${credentials}` },
+      })
+
+      expect(response.status).toBe(200)
+    })
+
+    it('protects all routes including API endpoints', async () => {
+      const { app, start } = createServer({
+        rootPath: testDir,
+        basicAuth: 'user:pass',
+      })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/files`)
+
+      expect(response.status).toBe(401)
+    })
+  })
 })

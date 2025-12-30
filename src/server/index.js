@@ -348,16 +348,50 @@ async function collectFiles(dirPath, basePath, excludePatterns) {
 }
 
 /**
+ * Create basic auth middleware.
+ * @param {string} credentials - "username:password" format
+ * @returns {(c: any, next: () => Promise<void>) => Promise<Response|void>}
+ */
+function createBasicAuthMiddleware(credentials) {
+  const [expectedUser, expectedPass] = credentials.split(':')
+  const expectedCredentials = Buffer.from(credentials).toString('base64')
+
+  return async (c, next) => {
+    const authHeader = c.req.header('authorization')
+
+    if (!authHeader || !authHeader.startsWith('Basic ')) {
+      return c.text('Unauthorized', 401, {
+        'WWW-Authenticate': 'Basic realm="Glimpse"',
+      })
+    }
+
+    const providedCredentials = authHeader.slice(6) // Remove "Basic " prefix
+    if (providedCredentials !== expectedCredentials) {
+      return c.text('Unauthorized', 401, {
+        'WWW-Authenticate': 'Basic realm="Glimpse"',
+      })
+    }
+
+    await next()
+  }
+}
+
+/**
  * Create a Glimpse server instance.
- * @param {{ rootPath: string, excludePatterns?: string[] }} options
+ * @param {{ rootPath: string, excludePatterns?: string[], basicAuth?: string }} options
  * @returns {{ app: Hono, start: (opts: { port: number, host: string }) => Promise<import('http').Server> }}
  */
-export function createServer({ rootPath, excludePatterns = [] }) {
+export function createServer({ rootPath, excludePatterns = [], basicAuth }) {
   const absoluteRoot = resolve(rootPath)
   const app = new Hono()
 
   // Combine default and custom exclude patterns
   const allExcludePatterns = [...DEFAULT_EXCLUDES, ...excludePatterns]
+
+  // Apply basic auth middleware if configured
+  if (basicAuth) {
+    app.use('*', createBasicAuthMiddleware(basicAuth))
+  }
 
   // File index API endpoint
   app.get('/_glimpse/api/files', async (c) => {

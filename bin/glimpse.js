@@ -8,7 +8,15 @@ const args = parseArgs(process.argv.slice(2))
 
 const rootPath = resolve(args.path)
 
-const { start } = createServer({ rootPath, excludePatterns: args.exclude })
+// Basic auth can come from CLI or environment variable
+const basicAuth = args.basicAuth || process.env.GLIMPSE_BASICAUTH || null
+
+const { start } = createServer({
+  rootPath,
+  excludePatterns: args.exclude,
+  basicAuth,
+  renderers: args.render,
+})
 
 const server = await start({ port: args.port, host: args.host })
 

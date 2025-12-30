@@ -119,4 +119,61 @@ describe('parseArgs', () => {
       expect(result.path).toBe('/my/dir')
     })
   })
+
+  describe('--basicauth flag', () => {
+    it('defaults to null when not provided', () => {
+      const result = parseArgs([])
+      expect(result.basicAuth).toBe(null)
+    })
+
+    it('parses --basicauth flag', () => {
+      const result = parseArgs(['--basicauth', 'user:pass'])
+      expect(result.basicAuth).toBe('user:pass')
+    })
+
+    it('throws error when --basicauth flag has no value', () => {
+      expect(() => parseArgs(['--basicauth'])).toThrow('--basicauth requires a value')
+    })
+
+    it('throws error when --basicauth is followed by another flag', () => {
+      expect(() => parseArgs(['--basicauth', '--port', '3000'])).toThrow('--basicauth requires a value')
+    })
+
+    it('combines basicauth with other flags', () => {
+      const result = parseArgs(['-p', '3000', '--basicauth', 'admin:secret', '/my/dir'])
+      expect(result.port).toBe(3000)
+      expect(result.basicAuth).toBe('admin:secret')
+      expect(result.path).toBe('/my/dir')
+    })
+  })
+
+  describe('--render flag', () => {
+    it('defaults to empty array when not provided', () => {
+      const result = parseArgs([])
+      expect(result.render).toEqual([])
+    })
+
+    it('parses single --render flag', () => {
+      const result = parseArgs(['--render', '.puml=plantuml -pipe:svg'])
+      expect(result.render).toEqual(['.puml=plantuml -pipe:svg'])
+    })
+
+    it('parses -r short flag for render', () => {
+      const result = parseArgs(['-r', '.dot=graphviz:svg'])
+      expect(result.render).toEqual(['.dot=graphviz:svg'])
+    })
+
+    it('accumulates multiple --render flags', () => {
+      const result = parseArgs(['--render', '.puml=plantuml:svg', '-r', '.dot=graphviz:svg'])
+      expect(result.render).toEqual(['.puml=plantuml:svg', '.dot=graphviz:svg'])
+    })
+
+    it('throws error when --render flag has no value', () => {
+      expect(() => parseArgs(['--render'])).toThrow('--render requires a value')
+    })
+
+    it('throws error when --render is followed by another flag', () => {
+      expect(() => parseArgs(['--render', '--port', '3000'])).toThrow('--render requires a value')
+    })
+  })
 })
