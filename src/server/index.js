@@ -3,7 +3,9 @@ import { serve } from '@hono/node-server'
 import { readFile, stat, readdir, access } from 'node:fs/promises'
 import { join, resolve, normalize, dirname, extname, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { WebSocketServer } from 'ws'
 import { renderMarkdown, highlightCode } from './markdown.js'
+import { createFileWatcher } from './file-watcher.js'
 
 // Default patterns to exclude from file index
 const DEFAULT_EXCLUDES = ['.git', 'node_modules', '.env', '.envrc']
@@ -491,12 +493,12 @@ export function createServer({ rootPath, excludePatterns = [] }) {
   })
 
   /**
-   * Start the HTTP server.
+   * Start the HTTP server with WebSocket and file watcher.
    * @param {{ port: number, host: string }} opts
    * @returns {Promise<import('http').Server>}
    */
   async function start({ port, host }) {
-    return new Promise((resolve) => {
+    return new Promise((resolvePromise) => {
       const server = serve(
         {
           fetch: app.fetch,
@@ -504,7 +506,56 @@ export function createServer({ rootPath, excludePatterns = [] }) {
           hostname: host,
         },
         (info) => {
-          resolve(server)
+          // Set up WebSocket server on the same HTTP server
+          const wss = new WebSocketServer({
+            server,
+            path: '/_glimpse/ws',
+          })
+
+          // Track connected clients
+          const clients = new Set()
+
+          wss.on('connection', (ws) => {
+            clients.add(ws)
+
+            ws.on('close', () => {
+              clients.delete(ws)
+            })
+
+            ws.on('error', () => {
+              clients.delete(ws)
+            })
+          })
+
+          // Broadcast message to all connected clients
+          function broadcast(message) {
+            const data = JSON.stringify(message)
+            for (const client of clients) {
+              if (client.readyState === 1) {
+                // WebSocket.OPEN
+                client.send(data)
+              }
+            }
+          }
+
+          // Start file watcher
+          const fileWatcher = createFileWatcher({
+            rootPath: absoluteRoot,
+            excludePatterns: allExcludePatterns,
+            onFileChange: (event) => {
+              broadcast(event)
+            },
+          })
+
+          // Extend server.close to also close WebSocket and file watcher
+          const originalClose = server.close.bind(server)
+          server.close = async function (callback) {
+            await fileWatcher.close()
+            wss.close()
+            return originalClose(callback)
+          }
+
+          resolvePromise(server)
         }
       )
     })
