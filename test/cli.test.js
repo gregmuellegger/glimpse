@@ -56,4 +56,34 @@ describe('parseArgs', () => {
     expect(result.path).toBe('/my/dir')
     expect(result.port).toBe(4000)
   })
+
+  describe('validation', () => {
+    it('throws error for invalid port value', () => {
+      expect(() => parseArgs(['--port', 'foo'])).toThrow('Invalid port')
+    })
+
+    it('throws error for non-numeric port', () => {
+      expect(() => parseArgs(['-p', 'abc123'])).toThrow('Invalid port')
+    })
+
+    it('throws error when --port flag has no value', () => {
+      expect(() => parseArgs(['--port'])).toThrow('--port requires a value')
+    })
+
+    it('throws error when -p flag has no value', () => {
+      expect(() => parseArgs(['-p'])).toThrow('-p requires a value')
+    })
+
+    it('throws error when --port is followed by another flag', () => {
+      expect(() => parseArgs(['--port', '--host', '0.0.0.0'])).toThrow('--port requires a value')
+    })
+
+    it('throws error when --host flag has no value', () => {
+      expect(() => parseArgs(['--host'])).toThrow('--host requires a value')
+    })
+
+    it('throws error when --host is followed by another flag', () => {
+      expect(() => parseArgs(['--host', '--port', '3000'])).toThrow('--host requires a value')
+    })
+  })
 })
