@@ -83,4 +83,44 @@ describe('renderMarkdown', () => {
       expect(result).toContain('<a href="https://example.com">')
     })
   })
+
+  describe('syntax highlighting with Shiki', () => {
+    it('applies syntax highlighting to JavaScript code blocks', async () => {
+      const markdown = '```javascript\nconst x = 1;\n```'
+      const result = await renderMarkdown(markdown)
+      // Shiki wraps code in <pre> with shiki class and uses <span> for tokens
+      expect(result).toContain('<pre')
+      expect(result).toContain('shiki')
+      expect(result).toContain('<span')
+    })
+
+    it('applies syntax highlighting to Python code blocks', async () => {
+      const markdown = '```python\ndef hello():\n    print("hi")\n```'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<pre')
+      expect(result).toContain('shiki')
+    })
+
+    it('handles code blocks without language specification', async () => {
+      const markdown = '```\nplain text\n```'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<pre')
+      expect(result).toContain('plain text')
+    })
+
+    it('handles code blocks with unknown language gracefully', async () => {
+      const markdown = '```unknownlang\nsome code\n```'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('<pre')
+      expect(result).toContain('some code')
+    })
+
+    it('preserves code content accurately', async () => {
+      const markdown = '```javascript\nfunction add(a, b) {\n  return a + b;\n}\n```'
+      const result = await renderMarkdown(markdown)
+      expect(result).toContain('function')
+      expect(result).toContain('add')
+      expect(result).toContain('return')
+    })
+  })
 })
