@@ -237,12 +237,23 @@ export async function renderMarkdown(markdown, options = {}) {
   // First pass: render markdown with placeholders
   let html = await marked.parse(wikilinkData.text, markedOptions)
 
-  // Second pass: highlight code blocks and replace placeholders
+  // Second pass: process code blocks and replace placeholders
   for (let i = 0; i < codeBlocks.length; i++) {
     const { code, lang } = codeBlocks[i]
-    const highlighted = await highlightCode(code, lang)
-    html = html.replace(`<p>${codePlaceholder}${i}${codePlaceholder}</p>`, highlighted)
-    html = html.replace(`${codePlaceholder}${i}${codePlaceholder}`, highlighted)
+    let codeHtml
+
+    // Handle diagram languages specially (pass through for client-side rendering)
+    if (lang === 'mermaid') {
+      codeHtml = `<pre class="mermaid">${escapeHtml(code)}</pre>`
+    } else if (lang === 'graphviz' || lang === 'dot') {
+      codeHtml = `<pre class="graphviz">${escapeHtml(code)}</pre>`
+    } else {
+      // Regular code block - apply syntax highlighting
+      codeHtml = await highlightCode(code, lang)
+    }
+
+    html = html.replace(`<p>${codePlaceholder}${i}${codePlaceholder}</p>`, codeHtml)
+    html = html.replace(`${codePlaceholder}${i}${codePlaceholder}`, codeHtml)
   }
 
   // Third pass: resolve wikilinks and replace placeholders

@@ -123,4 +123,76 @@ describe('renderMarkdown', () => {
       expect(result).toContain('return')
     })
   })
+
+  describe('diagram block pass-through', () => {
+    describe('mermaid blocks', () => {
+      it('outputs mermaid blocks as pre.mermaid for client-side rendering', async () => {
+        const markdown = '```mermaid\ngraph TD\n  A --> B\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('<pre class="mermaid">')
+        expect(result).toContain('graph TD')
+        // Content is HTML-escaped but will be decoded by browser for mermaid.js
+        expect(result).toContain('A --&gt; B')
+        // Should NOT have Shiki highlighting
+        expect(result).not.toContain('shiki')
+      })
+
+      it('preserves mermaid diagram content (HTML-escaped for browser decoding)', async () => {
+        const mermaidDiagram = `sequenceDiagram
+  Alice->>Bob: Hello Bob
+  Bob-->>Alice: Hi Alice`
+        const markdown = '```mermaid\n' + mermaidDiagram + '\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('sequenceDiagram')
+        // >> is escaped to &gt;&gt; but browser decodes it for mermaid.js
+        expect(result).toContain('Alice-&gt;&gt;Bob: Hello Bob')
+      })
+
+      it('escapes HTML in mermaid content', async () => {
+        const markdown = '```mermaid\ngraph TD\n  A["<script>alert(1)</script>"] --> B\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).not.toContain('<script>')
+        expect(result).toContain('&lt;script&gt;')
+      })
+    })
+
+    describe('graphviz blocks', () => {
+      it('outputs graphviz blocks as pre.graphviz for client-side rendering', async () => {
+        const markdown = '```graphviz\ndigraph G {\n  A -> B\n}\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('<pre class="graphviz">')
+        expect(result).toContain('digraph G')
+        // Content is HTML-escaped but will be decoded by browser for viz.js
+        expect(result).toContain('A -&gt; B')
+        // Should NOT have Shiki highlighting
+        expect(result).not.toContain('shiki')
+      })
+
+      it('outputs dot blocks as pre.graphviz for client-side rendering', async () => {
+        const markdown = '```dot\ndigraph G {\n  A -> B\n}\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('<pre class="graphviz">')
+        expect(result).toContain('digraph G')
+      })
+
+      it('preserves graphviz diagram content (HTML-escaped for browser decoding)', async () => {
+        const dotDiagram = `digraph G {
+  rankdir=LR
+  node [shape=box]
+  A -> B -> C
+}`
+        const markdown = '```graphviz\n' + dotDiagram + '\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).toContain('rankdir=LR')
+        expect(result).toContain('node [shape=box]')
+      })
+
+      it('escapes HTML in graphviz content', async () => {
+        const markdown = '```graphviz\ndigraph G {\n  A [label="<b>Bold</b>"]\n}\n```'
+        const result = await renderMarkdown(markdown)
+        expect(result).not.toContain('<b>Bold</b>')
+        expect(result).toContain('&lt;b&gt;Bold&lt;/b&gt;')
+      })
+    })
+  })
 })
