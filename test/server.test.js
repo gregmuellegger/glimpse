@@ -429,6 +429,22 @@ describe('createServer', () => {
       expect(html).toMatch(/cdn.*mermaid|mermaid.*cdn/i)
     })
 
+    it('uses theme-aware mermaid initialization based on data-theme-type', async () => {
+      await writeFile(join(testDir, 'diagram.md'), '# Diagrams\n\n```mermaid\ngraph TD\nA --> B\n```')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/diagram.md`)
+
+      const html = await response.text()
+      // Should detect theme type from data-theme-type attribute
+      expect(html).toContain('data-theme-type')
+      // Should use 'dark' theme for mermaid when theme type is dark
+      expect(html).toMatch(/theme.*dark|getMermaidTheme/i)
+    })
+
     it('renders README.md as HTML for directory index', async () => {
       await writeFile(join(testDir, 'README.md'), '# Project Title\n\nWelcome!')
 

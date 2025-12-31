@@ -323,12 +323,17 @@ function wrapInHtmlTemplate(title, content) {
       }
     }, 50);
 
+    function getMermaidTheme() {
+      const themeType = document.documentElement.getAttribute('data-theme-type');
+      return themeType === 'dark' ? 'dark' : 'default';
+    }
+
     async function initDiagrams() {
       // Initialize mermaid diagrams
       const mermaidBlocks = document.querySelectorAll('pre.mermaid');
       if (mermaidBlocks.length > 0) {
         const mermaid = await import('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs');
-        mermaid.default.initialize({ startOnLoad: false, theme: 'default' });
+        mermaid.default.initialize({ startOnLoad: false, theme: getMermaidTheme() });
 
         mermaidBlocks.forEach(async (block, index) => {
           const code = block.textContent;
