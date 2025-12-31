@@ -445,6 +445,22 @@ describe('createServer', () => {
       expect(html).toMatch(/theme.*dark|getMermaidTheme/i)
     })
 
+    it('includes inline theme styles to prevent flickering', async () => {
+      await writeFile(join(testDir, 'test.md'), '# Test')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/test.md`)
+
+      const html = await response.text()
+      // Should have inline style with prefers-color-scheme for anti-flicker
+      expect(html).toContain('prefers-color-scheme')
+      // Should set --bg-primary before any JS runs
+      expect(html).toContain('--bg-primary')
+    })
+
     it('renders README.md as HTML for directory index', async () => {
       await writeFile(join(testDir, 'README.md'), '# Project Title\n\nWelcome!')
 

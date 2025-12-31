@@ -278,6 +278,30 @@ function wrapInHtmlTemplate(title, content) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)} - Glimpse</title>
+  <style>
+    /* Default theme (dark) - prevents flash of unstyled content */
+    :root {
+      --bg-primary: #1f1f28;
+      --bg-secondary: #2a2a37;
+      --text-primary: #dcd7ba;
+      --text-secondary: #c8c093;
+      --border-primary: #54546d;
+      --sidebar-bg: #16161d;
+      --header-bg: #16161d;
+    }
+    /* Light theme for users who prefer light mode */
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg-primary: #ffffff;
+        --bg-secondary: #f6f8fa;
+        --text-primary: #1f2328;
+        --text-secondary: #656d76;
+        --border-primary: #d0d7de;
+        --sidebar-bg: #f6f8fa;
+        --header-bg: #f6f8fa;
+      }
+    }
+  </style>
   <link rel="stylesheet" href="/_glimpse/client.css">
   <style>
     /* Content-specific styles */
