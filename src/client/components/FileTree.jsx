@@ -3,36 +3,9 @@
  * Displays directory structure as a hierarchical tree.
  */
 
-/**
- * Build a tree structure from a flat list of file paths.
- * @param {string[]} files - Flat list of file paths
- * @returns {object} - Tree structure
- */
-export function buildFileTree(files) {
-  const tree = { name: '', children: {}, isDir: true }
-
-  for (const filePath of files) {
-    const parts = filePath.split('/')
-    let current = tree
-
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]
-      const isLast = i === parts.length - 1
-
-      if (!current.children[part]) {
-        current.children[part] = {
-          name: part,
-          path: parts.slice(0, i + 1).join('/'),
-          children: {},
-          isDir: !isLast,
-        }
-      }
-      current = current.children[part]
-    }
-  }
-
-  return tree
-}
+// Re-export buildFileTree from state for backward compatibility
+export { buildFileTree } from '../state.js'
+import { buildFileTree } from '../state.js'
 
 /**
  * Get sorted children of a tree node (directories first, then files).
