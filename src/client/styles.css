@@ -563,3 +563,34 @@ body {
 .search-result.selected .search-result-content {
   color: rgba(255, 255, 255, 0.9);
 }
+
+/* Progress bar */
+.progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 9999;
+  overflow: hidden;
+  background-color: var(--bg-secondary);
+}
+
+.progress-bar-fill {
+  height: 100%;
+  width: 30%;
+  background-color: var(--accent-primary);
+  animation: progress-bar-indeterminate 1s ease-in-out infinite;
+}
+
+@keyframes progress-bar-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(200%);
+  }
+  100% {
+    transform: translateX(400%);
+  }
+}
