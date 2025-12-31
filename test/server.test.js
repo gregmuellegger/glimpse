@@ -461,6 +461,20 @@ describe('createServer', () => {
       expect(html).toContain('--bg-primary')
     })
 
+    it('centers the content container horizontally', async () => {
+      await writeFile(join(testDir, 'test.md'), '# Test')
+
+      const { app, start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/test.md`)
+
+      const html = await response.text()
+      // Content should be centered with margin: 0 auto
+      expect(html).toMatch(/\.glimpse-content\s*\{[^}]*margin:\s*0\s+auto/s)
+    })
+
     it('renders README.md as HTML for directory index', async () => {
       await writeFile(join(testDir, 'README.md'), '# Project Title\n\nWelcome!')
 
