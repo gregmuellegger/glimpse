@@ -769,6 +769,8 @@ describe('createServer', () => {
       // Uses browser's built-in PDF viewer via iframe pointing to raw file
       expect(html).toContain('<iframe')
       expect(html).toContain('/_glimpse/raw/document.pdf')
+      // PDF viewer should fill full width (has full-width class)
+      expect(html).toContain('full-width')
     })
 
     it('serves raw files at /_glimpse/raw/ path', async () => {

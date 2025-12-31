@@ -185,7 +185,8 @@ function renderVideoContent(rawPath) {
 function renderPdfContent(rawPath) {
   // Use browser's built-in PDF viewer by embedding the PDF directly
   // This avoids CORS issues with external PDF.js viewers
-  return `<div class="media-viewer pdf-viewer">
+  // full-width class makes PDF expand beyond content max-width
+  return `<div class="media-viewer pdf-viewer full-width">
   <iframe src="${rawPath}" style="width: 100%; height: 80vh; border: none;"></iframe>
 </div>`
 }
@@ -310,6 +311,17 @@ function wrapInHtmlTemplate(title, content) {
       max-width: var(--content-max-width, 800px);
       margin: 0 auto;
       color: var(--text-primary);
+    }
+    /* Full-width content (PDFs, etc) fills available space */
+    .glimpse-content:has(.full-width) {
+      max-width: none;
+    }
+    .full-width {
+      margin: -24px;
+      width: calc(100% + 48px);
+    }
+    .full-width iframe {
+      height: calc(100vh - 97px); /* viewport minus header and margins */
     }
     .glimpse-content pre { overflow-x: auto; }
     .glimpse-content code { font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace; }
