@@ -120,6 +120,15 @@ function isVideoExtension(ext) {
 }
 
 /**
+ * Check if a file extension is an audio file.
+ * @param {string} ext
+ * @returns {boolean}
+ */
+function isAudioExtension(ext) {
+  return AUDIO_EXTENSIONS.has(ext.toLowerCase())
+}
+
+/**
  * Check if a file extension is a PDF.
  * @param {string} ext
  * @returns {boolean}
@@ -149,6 +158,20 @@ function getMimeType(filePath) {
 
 // Priority order for directory index files
 const INDEX_FILES = ['README.md', 'index.md', 'index.html']
+
+/**
+ * Sort directory entries with directories first, then files, both alphabetically.
+ * @param {Array<{name: string, isDirectory: boolean}>} entries
+ * @returns {Array<{name: string, isDirectory: boolean}>}
+ */
+function sortDirectoryEntries(entries) {
+  return [...entries].sort((a, b) => {
+    if (a.isDirectory !== b.isDirectory) {
+      return a.isDirectory ? -1 : 1
+    }
+    return a.name.localeCompare(b.name)
+  })
+}
 
 /**
  * Render image content for the Glimpse UI.
@@ -424,13 +447,7 @@ function renderDirectoryListingContent(urlPath, entries) {
     html += `  <li><a href="..">..</a></li>\n`
   }
 
-  // Sort entries: directories first, then files, both alphabetically
-  const sorted = [...entries].sort((a, b) => {
-    if (a.isDirectory !== b.isDirectory) {
-      return a.isDirectory ? -1 : 1
-    }
-    return a.name.localeCompare(b.name)
-  })
+  const sorted = sortDirectoryEntries(entries)
 
   for (const entry of sorted) {
     const displayName = entry.isDirectory ? `${entry.name}/` : entry.name
@@ -592,6 +609,155 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth, render
       return c.json(results)
     } catch (err) {
       return c.json({ error: err.message }, 500)
+    }
+  })
+
+  // Content API endpoint - returns content metadata in JSON format
+  app.get('/_glimpse/api/content', async (c) => {
+    const pathParam = c.req.query('path')
+
+    if (!pathParam) {
+      return c.json({
+        contentType: 'error',
+        message: 'Query parameter path is required',
+        status: 400,
+      }, 400)
+    }
+
+    // Normalize path (allow with or without leading slash)
+    const normalizedPath = normalize(pathParam).replace(/^\/+/, '')
+    const fullPath = join(absoluteRoot, normalizedPath)
+
+    // Ensure the resolved path is within the root directory
+    if (!fullPath.startsWith(absoluteRoot)) {
+      return c.json({
+        contentType: 'error',
+        message: 'Forbidden',
+        status: 403,
+      }, 403)
+    }
+
+    try {
+      const fileStat = await stat(fullPath)
+
+      if (fileStat.isFile()) {
+        const ext = extname(fullPath).toLowerCase()
+        const title = normalizedPath || 'Glimpse'
+
+        // Markdown files
+        if (ext === '.md') {
+          const rawContent = await readFile(fullPath, 'utf-8')
+          const html = await renderMarkdown(rawContent, {
+            currentFilePath: fullPath,
+            rootPath: absoluteRoot,
+          })
+          return c.json({
+            contentType: 'markdown',
+            html,
+            title,
+          })
+        }
+
+        // HTML files
+        if (ext === '.html' || ext === '.htm') {
+          const content = await readFile(fullPath, 'utf-8')
+          return c.json({
+            contentType: 'html',
+            content,
+          })
+        }
+
+        // Image files
+        if (isImageExtension(ext)) {
+          return c.json({
+            contentType: 'image',
+            src: `/_glimpse/raw/${normalizedPath}`,
+          })
+        }
+
+        // Video files
+        if (isVideoExtension(ext)) {
+          return c.json({
+            contentType: 'video',
+            src: `/_glimpse/raw/${normalizedPath}`,
+          })
+        }
+
+        // PDF files
+        if (isPdfExtension(ext)) {
+          return c.json({
+            contentType: 'pdf',
+            src: `/_glimpse/raw/${normalizedPath}`,
+          })
+        }
+
+        // Audio files
+        if (isAudioExtension(ext)) {
+          return c.json({
+            contentType: 'audio',
+            src: `/_glimpse/raw/${normalizedPath}`,
+          })
+        }
+
+        // All other files (code/text)
+        const content = await readFile(fullPath, 'utf-8')
+        const language = getLanguageForExtension(ext)
+        return c.json({
+          contentType: 'code',
+          content,
+          language,
+        })
+      }
+
+      if (fileStat.isDirectory()) {
+        // Read directory entries
+        const dirEntries = await readdir(fullPath, { withFileTypes: true })
+        const entries = dirEntries.map((entry) => ({
+          name: entry.name,
+          isDirectory: entry.isDirectory(),
+        }))
+
+        const sorted = sortDirectoryEntries(entries)
+
+        // Format file names (directories get trailing slash)
+        const files = sorted.map((entry) =>
+          entry.isDirectory ? `${entry.name}/` : entry.name
+        )
+
+        // Check for README.md
+        let readme = null
+        const readmePath = join(fullPath, 'README.md')
+        try {
+          const readmeStat = await stat(readmePath)
+          if (readmeStat.isFile()) {
+            const rawReadme = await readFile(readmePath, 'utf-8')
+            readme = await renderMarkdown(rawReadme, {
+              currentFilePath: readmePath,
+              rootPath: absoluteRoot,
+            })
+          }
+        } catch {
+          // No README.md found
+        }
+
+        return c.json({
+          contentType: 'directory',
+          files,
+          readme,
+        })
+      }
+
+      return c.json({
+        contentType: 'error',
+        message: 'File not found',
+        status: 404,
+      }, 404)
+    } catch {
+      return c.json({
+        contentType: 'error',
+        message: 'File not found',
+        status: 404,
+      }, 404)
     }
   })
 
