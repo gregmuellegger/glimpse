@@ -1,5 +1,5 @@
 ---
-next_id: 6
+next_id: 7
 ---
 
 # Backlog
@@ -11,6 +11,8 @@ next_id: 6
 - Image zoom/lightbox
 
 ## Open
+
+- [#6 -- SPA Architecture](./tasks/6-spa-architecture.md)
 
 ## In Progress
 
