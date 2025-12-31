@@ -6,14 +6,23 @@ import { debounce } from '../debounce.js'
 const SEARCH_DEBOUNCE_MS = 150
 
 /**
+ * Build a URL from a search result for navigation.
+ * @param {{ path: string, line: number }} result
+ * @returns {string} URL path with line anchor
+ */
+export function buildSearchResultUrl(result) {
+  const path = result.path.startsWith('/') ? result.path : `/${result.path}`
+  return `${path}#L${result.line}`
+}
+
+/**
  * SearchInput component for fulltext search.
  * @param {{
- *   onSearch: (query: string) => void,
- *   onResultClick: (result: { path: string, line: number }) => void,
+ *   navigate: (path: string) => void,
  *   inputRef?: { current: HTMLInputElement | null },
  * }} props
  */
-export function SearchInput({ onSearch, onResultClick, inputRef }) {
+export function SearchInput({ navigate, inputRef }) {
   const { useState, useEffect, useCallback, useRef, useMemo } = window.preactHooks || require('preact/hooks')
 
   const [query, setQuery] = useState('')
@@ -77,20 +86,20 @@ export function SearchInput({ onSearch, onResultClick, inputRef }) {
       e.preventDefault()
       const selected = results[selectedIndex]
       if (selected) {
-        onResultClick(selected)
+        navigate(buildSearchResultUrl(selected))
         setShowResults(false)
         setQuery('')
       }
     } else if (e.key === 'Escape') {
       setShowResults(false)
     }
-  }, [showResults, results, selectedIndex, onResultClick])
+  }, [showResults, results, selectedIndex, navigate])
 
   const handleResultClick = useCallback((result) => {
-    onResultClick(result)
+    navigate(buildSearchResultUrl(result))
     setShowResults(false)
     setQuery('')
-  }, [onResultClick])
+  }, [navigate])
 
   const handleBlur = useCallback((e) => {
     // Delay hiding to allow click on result

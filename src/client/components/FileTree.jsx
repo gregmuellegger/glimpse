@@ -5,7 +5,25 @@
 
 // Re-export buildFileTree from state for backward compatibility
 export { buildFileTree } from '../state.js'
-import { buildFileTree } from '../state.js'
+import { buildFileTree, persistExpandedPaths } from '../state.js'
+
+/**
+ * Toggle a directory path in the expanded paths signal.
+ * Also persists the updated state to localStorage.
+ * @param {string} path - Directory path to toggle
+ * @param {import('@preact/signals').Signal<Set<string>>} expandedPaths - Expanded paths signal
+ * @param {Storage} storage - localStorage or mock
+ */
+export function toggleExpandedPath(path, expandedPaths, storage) {
+  const newExpanded = new Set(expandedPaths.value)
+  if (newExpanded.has(path)) {
+    newExpanded.delete(path)
+  } else {
+    newExpanded.add(path)
+  }
+  expandedPaths.value = newExpanded
+  persistExpandedPaths(newExpanded, storage)
+}
 
 /**
  * Get sorted children of a tree node (directories first, then files).
@@ -22,9 +40,16 @@ function getSortedChildren(node) {
 
 /**
  * Tree node component.
+ * @param {object} props
+ * @param {object} props.node - Tree node
+ * @param {string} props.currentPath - Currently selected path
+ * @param {Set<string>} props.expandedSet - Set of expanded directory paths
+ * @param {function} props.onToggleExpand - Callback when directory is toggled
+ * @param {function} props.onFileClick - Callback when file is clicked
+ * @param {number} props.depth - Nesting depth
  */
-function TreeNode({ node, currentPath, onSelect, expandedPaths, onToggleExpand, depth = 0 }) {
-  const isExpanded = expandedPaths.has(node.path)
+function TreeNode({ node, currentPath, expandedSet, onToggleExpand, onFileClick, depth = 0 }) {
+  const isExpanded = expandedSet.has(node.path)
   const isSelected = node.path === currentPath
   const hasChildren = Object.keys(node.children).length > 0
 
@@ -33,7 +58,7 @@ function TreeNode({ node, currentPath, onSelect, expandedPaths, onToggleExpand, 
     if (node.isDir) {
       onToggleExpand(node.path)
     } else {
-      onSelect(node.path)
+      onFileClick(node.path)
     }
   }
 
@@ -59,9 +84,9 @@ function TreeNode({ node, currentPath, onSelect, expandedPaths, onToggleExpand, 
               key={child.path}
               node={child}
               currentPath={currentPath}
-              onSelect={onSelect}
-              expandedPaths={expandedPaths}
+              expandedSet={expandedSet}
               onToggleExpand={onToggleExpand}
+              onFileClick={onFileClick}
               depth={depth + 1}
             />
           ))}
@@ -73,33 +98,24 @@ function TreeNode({ node, currentPath, onSelect, expandedPaths, onToggleExpand, 
 
 /**
  * File tree component.
+ * @param {object} props
+ * @param {string[]} props.files - List of file paths
+ * @param {string} props.currentPath - Currently selected path
+ * @param {import('@preact/signals').Signal<Set<string>>} props.expandedPaths - Signal for expanded paths
+ * @param {function} props.navigate - SPA navigation function
+ * @param {Storage} props.storage - localStorage or mock (defaults to window.localStorage)
  */
-export function FileTree({ files, currentPath, onSelect }) {
-  const { useState, useMemo } = window.preactHooks || require('preact/hooks')
+export function FileTree({ files, currentPath, expandedPaths, navigate, storage = globalThis.localStorage }) {
+  const { useMemo } = window.preactHooks || require('preact/hooks')
 
   const tree = useMemo(() => buildFileTree(files), [files])
-  const [expandedPaths, setExpandedPaths] = useState(() => {
-    // Auto-expand path to current file
-    const paths = new Set()
-    if (currentPath) {
-      const parts = currentPath.split('/')
-      for (let i = 1; i < parts.length; i++) {
-        paths.add(parts.slice(0, i).join('/'))
-      }
-    }
-    return paths
-  })
 
   const handleToggleExpand = (path) => {
-    setExpandedPaths((prev) => {
-      const next = new Set(prev)
-      if (next.has(path)) {
-        next.delete(path)
-      } else {
-        next.add(path)
-      }
-      return next
-    })
+    toggleExpandedPath(path, expandedPaths, storage)
+  }
+
+  const handleFileClick = (path) => {
+    navigate('/' + path)
   }
 
   const rootChildren = getSortedChildren(tree)
@@ -111,9 +127,9 @@ export function FileTree({ files, currentPath, onSelect }) {
           key={node.path}
           node={node}
           currentPath={currentPath}
-          onSelect={onSelect}
-          expandedPaths={expandedPaths}
+          expandedSet={expandedPaths.value}
           onToggleExpand={handleToggleExpand}
+          onFileClick={handleFileClick}
         />
       ))}
     </div>

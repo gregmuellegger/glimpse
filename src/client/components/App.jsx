@@ -1,9 +1,11 @@
 /**
- * Main application component.
+ * Main application component with SPA navigation.
  */
 import { Header } from './Header.jsx'
 import { Sidebar } from './Sidebar.jsx'
 import { FilePicker } from './FilePicker.jsx'
+import { ProgressBar } from './ProgressBar.jsx'
+import { Content } from './Content.jsx'
 import { createKeyboardHandler } from '../keyboard.js'
 import { resolveTheme, applyTheme } from '../themes.js'
 import { getStoredWidth, applyWidth } from '../width.js'
@@ -11,8 +13,25 @@ import {
   createLiveReloadClient,
   getWebSocketUrl,
   shouldReloadForPath,
-  preserveScrollPosition,
 } from '../live-reload.js'
+import {
+  createCurrentPath,
+  createFiles,
+  createContent,
+  createLoading,
+  createScrollPositions,
+  createExpandedPaths,
+  fetchContent,
+  createNavigateWithFetch,
+} from '../app-state.js'
+
+// Create signals at module level for persistence across re-renders
+const currentPath = createCurrentPath(window.location)
+const files = createFiles()
+const content = createContent()
+const loading = createLoading()
+const scrollPositions = createScrollPositions()
+const expandedPaths = createExpandedPaths(localStorage)
 
 /**
  * Main App component.
@@ -20,49 +39,123 @@ import {
 export function App() {
   const { useState, useEffect, useCallback, useRef } = window.preactHooks || require('preact/hooks')
 
-  // Application state
-  const [files, setFiles] = useState([])
-  const [currentPath, setCurrentPath] = useState('')
+  // Local UI state (not shared, so useState is fine)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [filePickerOpen, setFilePickerOpen] = useState(false)
   const [theme, setTheme] = useState(() =>
     resolveTheme(localStorage, window.matchMedia.bind(window))
   )
   const [width, setWidth] = useState(() => getStoredWidth(localStorage))
-  const [loading, setLoading] = useState(true)
+  const [initialLoading, setInitialLoading] = useState(true)
   const [error, setError] = useState(null)
-
-  // Ref for content area (for scroll preservation)
-  const contentRef = useRef(null)
 
   // Ref for search input (for keyboard focus)
   const searchInputRef = useRef(null)
 
-  // Ref for current path (used in live reload callbacks)
-  const currentPathRef = useRef(currentPath)
-  useEffect(() => {
-    currentPathRef.current = currentPath
-  }, [currentPath])
+  // Create navigate function that fetches content
+  const navigate = createNavigateWithFetch({
+    currentPath,
+    content,
+    loading,
+    history: window.history,
+    window,
+    scrollPositions,
+  })
 
-  // Fetch file index function (reusable)
-  const fetchFileIndex = useCallback(async () => {
-    try {
-      const response = await fetch('/_glimpse/api/files')
-      if (!response.ok) throw new Error('Failed to fetch file index')
-      const data = await response.json()
-      setFiles(data)
-      setError(null)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+  // Set up SPA navigation handlers (click interception, popstate)
+  useEffect(() => {
+    // Custom click handler wrapper that uses our navigate with fetch
+    const handleClick = (event) => {
+      // Ignore if modifier keys are pressed
+      if (event.ctrlKey || event.metaKey || event.shiftKey) {
+        return
+      }
+
+      // Find the closest link element
+      const link = event.target.closest('a[href]')
+      if (!link) {
+        return
+      }
+
+      // Ignore links with target="_blank"
+      if (link.target === '_blank') {
+        return
+      }
+
+      // Ignore links with download attribute
+      if (link.hasAttribute('download')) {
+        return
+      }
+
+      // Get the href
+      const href = link.getAttribute('href')
+      if (!href) {
+        return
+      }
+
+      // Ignore hash-only links (let browser handle scroll)
+      if (href.startsWith('#')) {
+        return
+      }
+
+      // Only intercept internal links (starting with /)
+      if (!href.startsWith('/')) {
+        return
+      }
+
+      // Intercept the navigation
+      event.preventDefault()
+      navigate(href)
+    }
+
+    // Popstate handler for back/forward
+    const handlePopstate = () => {
+      const path = window.location.pathname
+      // Update signal without pushing to history
+      currentPath.value = path
+      // Fetch content for restored path
+      fetchContent(path, { loading, content })
+      // Restore scroll position
+      const savedPosition = scrollPositions.get(path)
+      if (savedPosition !== undefined) {
+        window.requestAnimationFrame(() => {
+          window.scrollTo(0, savedPosition)
+        })
+      }
+    }
+
+    document.addEventListener('click', handleClick)
+    window.addEventListener('popstate', handlePopstate)
+
+    return () => {
+      document.removeEventListener('click', handleClick)
+      window.removeEventListener('popstate', handlePopstate)
     }
   }, [])
 
-  // Initial file index fetch
+  // Initial data fetch: file list and content for current path
   useEffect(() => {
-    fetchFileIndex()
-  }, [fetchFileIndex])
+    async function init() {
+      try {
+        // Fetch file list
+        const response = await fetch('/_glimpse/api/files')
+        if (!response.ok) throw new Error('Failed to fetch file index')
+        const fileList = await response.json()
+        files.value = fileList
+
+        // Fetch content for initial path
+        await fetchContent(currentPath.value, { loading, content })
+
+        setError(null)
+      } catch (err) {
+        setError(err.message)
+      } finally {
+        setInitialLoading(false)
+      }
+    }
+
+    init()
+  }, [])
 
   // Apply initial theme and width
   useEffect(() => {
@@ -110,77 +203,47 @@ export function App() {
   useEffect(() => {
     const wsUrl = getWebSocketUrl()
 
+    // Re-fetch file index when files are added/removed
+    const refetchFiles = async () => {
+      try {
+        const response = await fetch('/_glimpse/api/files')
+        if (response.ok) {
+          const fileList = await response.json()
+          files.value = fileList
+        }
+      } catch {
+        // Ignore errors
+      }
+    }
+
     const client = createLiveReloadClient({
       wsUrl,
       onFileChange: async (changedPath) => {
         // Check if the changed file affects the current view
-        if (shouldReloadForPath(changedPath, currentPathRef.current)) {
-          // Save scroll position
-          const contentArea = contentRef.current
-          const scrollPos = preserveScrollPosition.save(contentArea)
-
-          // Re-fetch content by reloading the page content
-          try {
-            const response = await fetch(window.location.href)
-            if (response.ok) {
-              const html = await response.text()
-
-              // Parse the HTML and extract the glimpse-content
-              const parser = new DOMParser()
-              const doc = parser.parseFromString(html, 'text/html')
-              const newContent = doc.getElementById('glimpse-content')
-
-              if (newContent && contentArea) {
-                // Find the wrapper inside app-content
-                const wrapper = contentArea.querySelector('.glimpse-content')
-                if (wrapper) {
-                  wrapper.innerHTML = newContent.innerHTML
-                } else {
-                  // No existing wrapper, create one
-                  contentArea.innerHTML = ''
-                  const newWrapper = document.createElement('div')
-                  newWrapper.className = 'glimpse-content'
-                  newWrapper.innerHTML = newContent.innerHTML
-                  contentArea.appendChild(newWrapper)
-                }
-
-                // Restore scroll position
-                preserveScrollPosition.restore(contentArea, scrollPos)
-              }
-            }
-          } catch {
-            // Reload failed, ignore
-          }
+        if (shouldReloadForPath(changedPath, currentPath.value)) {
+          // Re-fetch content using the API
+          await fetchContent(currentPath.value, { loading, content })
         }
       },
-      onFileAdd: (addedPath) => {
-        // Update file index when a new file is added
-        fetchFileIndex()
+      onFileAdd: () => {
+        refetchFiles()
       },
-      onFileUnlink: (removedPath) => {
-        // Update file index when a file is removed
-        fetchFileIndex()
+      onFileUnlink: () => {
+        refetchFiles()
       },
     })
 
     return () => {
       client.disconnect()
     }
-  }, [fetchFileIndex])
+  }, [])
 
   // Navigation handlers
   const handleNavigate = useCallback((path) => {
-    if (path) {
-      window.location.href = '/' + path
-    } else {
-      window.location.href = '/'
-    }
+    const targetPath = path ? '/' + path : '/'
+    navigate(targetPath)
   }, [])
 
-  const handleFileSelect = useCallback((path) => {
-    setFilePickerOpen(false)
-    window.location.href = '/' + path
-  }, [])
 
   const handleThemeChange = useCallback((newTheme) => {
     setTheme(newTheme)
@@ -190,23 +253,21 @@ export function App() {
     setWidth(newWidth)
   }, [])
 
-  // Handle search result click - navigate to file with line anchor
-  const handleSearchResultClick = useCallback((result) => {
-    // Navigate to the file, potentially with a line anchor
-    window.location.href = `/${result.path}#L${result.line}`
-  }, [])
 
-  // Get current path from URL
-  useEffect(() => {
-    const path = window.location.pathname.replace(/^\/+/, '').replace(/\/+$/, '')
-    setCurrentPath(path)
+  // Handle directory file click
+  const handleFileClick = useCallback((fileName) => {
+    // Navigate to the file relative to current path
+    const basePath = currentPath.value.replace(/^\/+/, '').replace(/\/+$/, '')
+    const targetPath = basePath ? `/${basePath}/${fileName}` : `/${fileName}`
+    navigate(targetPath)
   }, [])
 
   // Build absolute path and URL for copy functionality
-  const absolutePath = currentPath ? `${window.location.origin}/${currentPath}` : window.location.origin
+  const pathForDisplay = currentPath.value.replace(/^\/+/, '').replace(/\/+$/, '')
+  const absolutePath = pathForDisplay ? `${window.location.origin}/${pathForDisplay}` : window.location.origin
   const currentUrl = window.location.href
 
-  if (loading) {
+  if (initialLoading) {
     return <div class="app-loading">Loading Glimpse...</div>
   }
 
@@ -221,8 +282,9 @@ export function App() {
 
   return (
     <div class={`app ${sidebarOpen ? 'sidebar-open' : 'sidebar-closed'}`}>
+      <ProgressBar loading={loading.value} />
       <Header
-        currentPath={currentPath}
+        currentPath={pathForDisplay}
         absolutePath={absolutePath}
         currentUrl={currentUrl}
         currentTheme={theme}
@@ -231,28 +293,26 @@ export function App() {
         onThemeChange={handleThemeChange}
         onWidthChange={handleWidthChange}
         onOpenFilePicker={() => setFilePickerOpen(true)}
-        onSearchResultClick={handleSearchResultClick}
+        navigate={navigate}
         searchInputRef={searchInputRef}
       />
       <div class="app-body">
         <Sidebar
-          files={files}
-          currentPath={currentPath}
+          files={files.value}
+          currentPath={pathForDisplay}
           isOpen={sidebarOpen}
-          onSelect={handleFileSelect}
+          expandedPaths={expandedPaths}
+          navigate={navigate}
         />
-        <main class="app-content" ref={contentRef}>
-          {/* Content is rendered by the server */}
-          <div class="content-placeholder">
-            Select a file from the sidebar or use <kbd>Ctrl</kbd>+<kbd>P</kbd> to search.
-          </div>
+        <main class="app-content">
+          <Content content={content.value} onFileClick={handleFileClick} />
         </main>
       </div>
       <FilePicker
-        files={files}
+        files={files.value}
         isOpen={filePickerOpen}
         onClose={() => setFilePickerOpen(false)}
-        onSelect={handleFileSelect}
+        navigate={navigate}
       />
     </div>
   )

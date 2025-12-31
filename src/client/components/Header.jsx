@@ -20,7 +20,7 @@ export function Header({
   onThemeChange,
   onWidthChange,
   onOpenFilePicker,
-  onSearchResultClick,
+  navigate,
   searchInputRef,
 }) {
   return (
@@ -37,7 +37,7 @@ export function Header({
       </div>
       <div class="header-center">
         <SearchInput
-          onResultClick={onSearchResultClick}
+          navigate={navigate}
           inputRef={searchInputRef}
         />
       </div>

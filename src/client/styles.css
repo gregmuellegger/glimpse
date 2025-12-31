@@ -594,3 +594,217 @@ body {
     transform: translateX(400%);
   }
 }
+
+/* Content renderers */
+
+/* Glimpse content wrapper (markdown, readme) */
+.glimpse-content {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  line-height: 1.6;
+  max-width: var(--content-max-width, 800px);
+  margin: 0 auto;
+  color: var(--text-primary);
+}
+
+.glimpse-content pre {
+  overflow-x: auto;
+  background-color: var(--bg-secondary);
+  padding: 16px;
+  border-radius: 6px;
+}
+
+.glimpse-content code {
+  font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 13px;
+}
+
+.glimpse-content a {
+  color: var(--accent-primary);
+}
+
+.glimpse-content a.wikilink-broken {
+  color: #cc0000;
+  text-decoration: line-through;
+}
+
+.glimpse-content img {
+  max-width: 100%;
+}
+
+.glimpse-content table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 16px 0;
+}
+
+.glimpse-content th,
+.glimpse-content td {
+  border: 1px solid var(--border-primary);
+  padding: 8px 12px;
+  text-align: left;
+}
+
+.glimpse-content th {
+  background-color: var(--bg-secondary);
+  font-weight: 600;
+}
+
+.glimpse-content blockquote {
+  border-left: 4px solid var(--border-primary);
+  margin: 16px 0;
+  padding-left: 16px;
+  color: var(--text-secondary);
+}
+
+.glimpse-content h1,
+.glimpse-content h2,
+.glimpse-content h3,
+.glimpse-content h4,
+.glimpse-content h5,
+.glimpse-content h6 {
+  margin-top: 24px;
+  margin-bottom: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.glimpse-content h1 { font-size: 2em; }
+.glimpse-content h2 { font-size: 1.5em; }
+.glimpse-content h3 { font-size: 1.25em; }
+.glimpse-content h4 { font-size: 1em; }
+
+.glimpse-content ul,
+.glimpse-content ol {
+  padding-left: 2em;
+  margin: 16px 0;
+}
+
+.glimpse-content li {
+  margin: 4px 0;
+}
+
+/* Code viewer */
+.code-viewer {
+  max-width: var(--content-max-width, 800px);
+  margin: 0 auto;
+}
+
+.code-viewer pre {
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-primary);
+  border-radius: 6px;
+  padding: 16px;
+  margin: 0;
+  overflow-x: auto;
+}
+
+.code-viewer code {
+  font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+/* Media viewers (image, video, audio) */
+.media-viewer {
+  max-width: var(--content-max-width, 800px);
+  margin: 0 auto;
+}
+
+.image-viewer img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.video-viewer video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+}
+
+.audio-viewer {
+  padding: 24px 0;
+}
+
+.audio-viewer audio {
+  width: 100%;
+}
+
+/* PDF viewer - full width */
+.pdf-viewer.full-width {
+  max-width: none;
+  margin: -24px;
+  width: calc(100% + 48px);
+}
+
+.pdf-viewer iframe {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 97px);
+  border: none;
+}
+
+/* HTML viewer */
+.html-viewer {
+  max-width: var(--content-max-width, 800px);
+  margin: 0 auto;
+}
+
+/* Directory viewer */
+.directory-viewer {
+  max-width: var(--content-max-width, 800px);
+  margin: 0 auto;
+}
+
+.directory-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 24px 0;
+}
+
+.directory-list li {
+  margin: 0;
+}
+
+.directory-item {
+  display: block;
+  padding: 8px 12px;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-family: 'SF Mono', Consolas, 'Liberation Mono', Menlo, monospace;
+  font-size: 13px;
+  border-radius: 4px;
+}
+
+.directory-item:hover {
+  background-color: var(--bg-secondary);
+  color: var(--accent-primary);
+}
+
+.directory-readme {
+  margin-top: 24px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-primary);
+}
+
+/* Error viewer */
+.error-viewer {
+  max-width: var(--content-max-width, 800px);
+  margin: 0 auto;
+  padding: 48px 24px;
+  text-align: center;
+}
+
+.error-viewer h1 {
+  color: #dc3545;
+  font-size: 24px;
+  margin-bottom: 16px;
+}
+
+.error-viewer p {
+  color: var(--text-secondary);
+  font-size: 16px;
+}

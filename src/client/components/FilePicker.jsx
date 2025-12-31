@@ -68,7 +68,7 @@ function PickerItem({ result, isSelected, onSelect }) {
 /**
  * File picker modal.
  */
-export function FilePicker({ files, isOpen, onClose, onSelect }) {
+export function FilePicker({ files, isOpen, onClose, navigate }) {
   const { useState, useEffect, useRef } = window.preactHooks || require('preact/hooks')
 
   const [query, setQuery] = useState('')
@@ -77,6 +77,12 @@ export function FilePicker({ files, isOpen, onClose, onSelect }) {
   const listRef = useRef(null)
 
   const results = fuzzyFilter(query, files, { maxResults: 50 })
+
+  // Handle file selection: close picker and navigate
+  const handleSelect = (path) => {
+    onClose()
+    navigate('/' + path)
+  }
 
   // Focus input when modal opens
   useEffect(() => {
@@ -115,7 +121,7 @@ export function FilePicker({ files, isOpen, onClose, onSelect }) {
       case 'Enter':
         e.preventDefault()
         if (results[selectedIndex]) {
-          onSelect(results[selectedIndex].item)
+          handleSelect(results[selectedIndex].item)
         }
         break
       case 'Escape':
@@ -148,7 +154,7 @@ export function FilePicker({ files, isOpen, onClose, onSelect }) {
               key={result.item}
               result={result}
               isSelected={index === selectedIndex}
-              onSelect={onSelect}
+              onSelect={handleSelect}
             />
           ))}
         </div>

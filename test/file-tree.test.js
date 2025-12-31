@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { buildFileTree } from '../src/client/components/FileTree.jsx'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { signal } from '@preact/signals'
+import { buildFileTree, toggleExpandedPath } from '../src/client/components/FileTree.jsx'
 
 describe('buildFileTree', () => {
   it('builds a tree from flat file paths', () => {
@@ -47,5 +48,62 @@ describe('buildFileTree', () => {
 
     expect(tree.children['a'].children['b'].children['c'].children['d'].children['file.txt']).toBeDefined()
     expect(tree.children['a'].children['b'].children['c'].children['d'].children['file.txt'].isDir).toBe(false)
+  })
+})
+
+describe('toggleExpandedPath', () => {
+  let mockStorage
+
+  beforeEach(() => {
+    mockStorage = {
+      data: {},
+      getItem(key) { return this.data[key] ?? null },
+      setItem(key, value) { this.data[key] = value },
+    }
+  })
+
+  it('adds path to expanded set when not present', () => {
+    const expandedPaths = signal(new Set())
+
+    toggleExpandedPath('src', expandedPaths, mockStorage)
+
+    expect(expandedPaths.value.has('src')).toBe(true)
+  })
+
+  it('removes path from expanded set when already present', () => {
+    const expandedPaths = signal(new Set(['src']))
+
+    toggleExpandedPath('src', expandedPaths, mockStorage)
+
+    expect(expandedPaths.value.has('src')).toBe(false)
+  })
+
+  it('persists expanded paths to localStorage after toggle', () => {
+    const expandedPaths = signal(new Set())
+
+    toggleExpandedPath('src', expandedPaths, mockStorage)
+
+    const stored = JSON.parse(mockStorage.data['glimpse:sidebar-expanded'])
+    expect(stored).toContain('src')
+  })
+
+  it('preserves other expanded paths when toggling', () => {
+    const expandedPaths = signal(new Set(['lib', 'docs']))
+
+    toggleExpandedPath('src', expandedPaths, mockStorage)
+
+    expect(expandedPaths.value.has('lib')).toBe(true)
+    expect(expandedPaths.value.has('docs')).toBe(true)
+    expect(expandedPaths.value.has('src')).toBe(true)
+  })
+
+  it('creates a new Set (not mutating the original)', () => {
+    const originalSet = new Set(['lib'])
+    const expandedPaths = signal(originalSet)
+
+    toggleExpandedPath('src', expandedPaths, mockStorage)
+
+    // The signal should have a new Set, not the original
+    expect(expandedPaths.value).not.toBe(originalSet)
   })
 })
