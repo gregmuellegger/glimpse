@@ -431,6 +431,64 @@ function wrapInHtmlTemplate(title, content) {
 }
 
 /**
+ * Check if the Accept header indicates the client wants HTML (browser request).
+ * Browsers typically send "Accept: text/html,application/xhtml+xml,..." while
+ * curl and programmatic clients send "Accept: any" or specific MIME types.
+ * @param {string|undefined} acceptHeader - The Accept header value
+ * @returns {boolean}
+ */
+function acceptsHtml(acceptHeader) {
+  if (!acceptHeader) return false
+  return acceptHeader.includes('text/html')
+}
+
+/**
+ * Generate minimal SPA shell HTML.
+ * This shell loads the client bundle and lets it handle routing/content loading.
+ * The client reads location.pathname to determine which file to fetch via API.
+ * @returns {string}
+ */
+function generateSpaShell() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Glimpse</title>
+  <style>
+    /* Default theme (dark) - prevents flash of unstyled content */
+    :root {
+      --bg-primary: #1f1f28;
+      --bg-secondary: #2a2a37;
+      --text-primary: #dcd7ba;
+      --text-secondary: #c8c093;
+      --border-primary: #54546d;
+      --sidebar-bg: #16161d;
+      --header-bg: #16161d;
+    }
+    /* Light theme for users who prefer light mode */
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg-primary: #ffffff;
+        --bg-secondary: #f6f8fa;
+        --text-primary: #1f2328;
+        --text-secondary: #656d76;
+        --border-primary: #d0d7de;
+        --sidebar-bg: #f6f8fa;
+        --header-bg: #f6f8fa;
+      }
+    }
+  </style>
+  <link rel="stylesheet" href="/_glimpse/client.css">
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/_glimpse/client.js"></script>
+</body>
+</html>`
+}
+
+/**
  * Generate HTML for directory listing content (without full page wrapper).
  * @param {string} urlPath - The URL path being viewed
  * @param {Array<{name: string, isDirectory: boolean}>} entries
@@ -811,9 +869,12 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth, render
     return c.notFound()
   })
 
-  // Serve static files from the root path
+  // Serve static files from the root path with content negotiation
+  // Accept: text/html -> SPA shell (browser)
+  // Accept: */* or other -> raw file content (curl, programmatic)
   app.get('/*', async (c) => {
     const urlPath = c.req.path
+    const acceptHeader = c.req.header('Accept')
 
     // Normalize and resolve the path to prevent traversal attacks
     const normalizedPath = normalize(urlPath).replace(/^\/+/, '')
@@ -827,158 +888,40 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth, render
     try {
       const fileStat = await stat(fullPath)
 
-      if (fileStat.isFile()) {
-        const ext = extname(fullPath).toLowerCase()
-
-        // Check for custom renderer for this file extension
-        const renderer = rendererMap.get(ext)
-        if (renderer) {
-          const rawContent = await readFile(fullPath, 'utf-8')
-          const result = await executeRenderer(renderer.command, rawContent)
-
-          if (result.exitCode !== 0) {
-            return c.text(`Renderer failed: ${result.stderr}`, 500)
-          }
-
-          const title = normalizedPath || 'Glimpse'
-
-          // Handle different output types
-          switch (renderer.outputType) {
-            case 'svg': {
-              // Embed SVG directly in the page
-              const content = `<div class="rendered-content svg-content">${result.stdout}</div>`
-              const html = wrapInHtmlTemplate(title, content)
-              return c.html(html)
-            }
-            case 'html': {
-              // Embed HTML content in the page template
-              const content = `<div class="rendered-content html-content">${result.stdout}</div>`
-              const html = wrapInHtmlTemplate(title, content)
-              return c.html(html)
-            }
-            case 'image': {
-              // Return as image (base64 data URL would be better, but for now return raw)
-              return c.body(Buffer.from(result.stdout), 200, { 'Content-Type': 'image/png' })
-            }
-            case 'markdown': {
-              // Render the output as markdown
-              const renderedContent = await renderMarkdown(result.stdout, {
-                currentFilePath: fullPath,
-                rootPath: absoluteRoot,
-              })
-              const html = wrapInHtmlTemplate(title, renderedContent)
-              return c.html(html)
-            }
-            case 'text':
-            default: {
-              // Syntax highlight as plain text
-              const highlightedCode = await highlightCode(result.stdout, 'text')
-              const html = wrapInHtmlTemplate(title, highlightedCode)
-              return c.html(html)
-            }
-          }
-        }
-
-        // Render markdown files to HTML
-        if (ext === '.md') {
-          const rawContent = await readFile(fullPath, 'utf-8')
-          const renderedContent = await renderMarkdown(rawContent, {
-            currentFilePath: fullPath,
-            rootPath: absoluteRoot,
-          })
-          const title = normalizedPath || 'Glimpse'
-          const html = wrapInHtmlTemplate(title, renderedContent)
-          return c.html(html)
-        }
-
-        // Serve HTML files as-is (no template wrapping)
-        if (ext === '.html' || ext === '.htm') {
-          const content = await readFile(fullPath)
-          return c.body(content, 200, { 'Content-Type': 'text/html; charset=utf-8' })
-        }
-
-        // Render image files in Glimpse UI
-        if (isImageExtension(ext)) {
-          const rawPath = `/_glimpse/raw/${normalizedPath}`
-          const content = renderImageContent(rawPath, normalizedPath)
-          const title = normalizedPath || 'Glimpse'
-          const html = wrapInHtmlTemplate(title, content)
-          return c.html(html)
-        }
-
-        // Render video files in Glimpse UI
-        if (isVideoExtension(ext)) {
-          const rawPath = `/_glimpse/raw/${normalizedPath}`
-          const content = renderVideoContent(rawPath)
-          const title = normalizedPath || 'Glimpse'
-          const html = wrapInHtmlTemplate(title, content)
-          return c.html(html)
-        }
-
-        // Render PDF files in Glimpse UI
-        if (isPdfExtension(ext)) {
-          const rawPath = `/_glimpse/raw/${normalizedPath}`
-          const content = renderPdfContent(rawPath)
-          const title = normalizedPath || 'Glimpse'
-          const html = wrapInHtmlTemplate(title, content)
-          return c.html(html)
-        }
-
-        // Serve passthrough files (binary, plain text) with their MIME type
-        if (isPassthroughExtension(ext)) {
-          const content = await readFile(fullPath)
-          const mimeType = getMimeType(fullPath)
-          return c.body(content, 200, { 'Content-Type': mimeType })
-        }
-
-        // All other files (text/code) get syntax highlighting
-        const rawContent = await readFile(fullPath, 'utf-8')
-        const lang = getLanguageForExtension(ext)
-        const highlightedCode = await highlightCode(rawContent, lang)
-        const title = normalizedPath || 'Glimpse'
-        const html = wrapInHtmlTemplate(title, highlightedCode)
-        return c.html(html)
-      }
-
+      // Handle directory requests
       if (fileStat.isDirectory()) {
-        // Redirect to add trailing slash if missing
+        // Redirect to add trailing slash if missing (always, regardless of Accept)
         if (!urlPath.endsWith('/')) {
           return c.redirect(`${urlPath}/`, 301)
         }
 
-        // Check for index files in priority order: README.md > index.md > index.html
-        const indexFile = await findIndexFile(fullPath)
-        if (indexFile) {
-          const indexPath = join(fullPath, indexFile)
-          const indexExt = extname(indexPath).toLowerCase()
-
-          // Render markdown index files to HTML
-          if (indexExt === '.md') {
-            const rawContent = await readFile(indexPath, 'utf-8')
-            const renderedContent = await renderMarkdown(rawContent, {
-              currentFilePath: indexPath,
-              rootPath: absoluteRoot,
-            })
-            const title = urlPath || 'Glimpse'
-            const html = wrapInHtmlTemplate(title, renderedContent)
-            return c.html(html)
-          }
-
-          // Serve HTML index files as-is
-          const content = await readFile(indexPath)
-          const mimeType = getMimeType(indexPath)
-          return c.body(content, 200, { 'Content-Type': mimeType })
+        // Browser request: return SPA shell
+        if (acceptsHtml(acceptHeader)) {
+          return c.html(generateSpaShell())
         }
 
-        // Fall back to directory listing when no index file exists
+        // Non-browser request: return directory listing as HTML for now
+        // (could be JSON in the future)
         const dirEntries = await readdir(fullPath, { withFileTypes: true })
         const entries = dirEntries.map((entry) => ({
           name: entry.name,
           isDirectory: entry.isDirectory(),
         }))
-
         const html = renderDirectoryListing(urlPath, entries)
         return c.html(html)
+      }
+
+      // Handle file requests
+      if (fileStat.isFile()) {
+        // Browser request: return SPA shell (client fetches content via API)
+        if (acceptsHtml(acceptHeader)) {
+          return c.html(generateSpaShell())
+        }
+
+        // Non-browser request: return raw file content
+        const content = await readFile(fullPath)
+        const mimeType = getMimeType(fullPath)
+        return c.body(content, 200, { 'Content-Type': mimeType })
       }
 
       return c.notFound()
