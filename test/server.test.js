@@ -473,6 +473,9 @@ describe('createServer', () => {
       const html = await response.text()
       // Content should be centered with margin: 0 auto
       expect(html).toMatch(/\.glimpse-content\s*\{[^}]*margin:\s*0\s+auto/s)
+      // Content max-width should use CSS variable with 800px default
+      expect(html).toContain('--content-max-width')
+      expect(html).toContain('800px')
     })
 
     it('renders README.md as HTML for directory index', async () => {

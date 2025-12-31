@@ -308,7 +308,7 @@ function wrapInHtmlTemplate(title, content) {
     .glimpse-content {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
       line-height: 1.6;
-      max-width: 900px;
+      max-width: var(--content-max-width, 800px);
       margin: 0 auto;
       color: var(--text-primary);
     }

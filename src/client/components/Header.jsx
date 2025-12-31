@@ -5,6 +5,7 @@ import { Breadcrumbs } from './Breadcrumbs.jsx'
 import { CopyPathButton } from './CopyPathButton.jsx'
 import { ThemeToggle } from './ThemeToggle.jsx'
 import { SearchInput } from './SearchInput.jsx'
+import { WidthSlider } from './WidthSlider.jsx'
 
 /**
  * Header component.
@@ -14,8 +15,10 @@ export function Header({
   absolutePath,
   currentUrl,
   currentTheme,
+  currentWidth,
   onNavigate,
   onThemeChange,
+  onWidthChange,
   onOpenFilePicker,
   onSearchResultClick,
   searchInputRef,
@@ -39,6 +42,10 @@ export function Header({
         />
       </div>
       <div class="header-right">
+        <WidthSlider
+          currentWidth={currentWidth}
+          onWidthChange={onWidthChange}
+        />
         <CopyPathButton
           path={currentPath}
           absolutePath={absolutePath}

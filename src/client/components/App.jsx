@@ -6,6 +6,7 @@ import { Sidebar } from './Sidebar.jsx'
 import { FilePicker } from './FilePicker.jsx'
 import { createKeyboardHandler } from '../keyboard.js'
 import { resolveTheme, applyTheme } from '../themes.js'
+import { getStoredWidth, applyWidth } from '../width.js'
 import {
   createLiveReloadClient,
   getWebSocketUrl,
@@ -27,6 +28,7 @@ export function App() {
   const [theme, setTheme] = useState(() =>
     resolveTheme(localStorage, window.matchMedia.bind(window))
   )
+  const [width, setWidth] = useState(() => getStoredWidth(localStorage))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -62,9 +64,10 @@ export function App() {
     fetchFileIndex()
   }, [fetchFileIndex])
 
-  // Apply initial theme
+  // Apply initial theme and width
   useEffect(() => {
     applyTheme(theme)
+    applyWidth(width, document)
   }, [])
 
   // Listen for system color scheme changes
@@ -183,6 +186,10 @@ export function App() {
     setTheme(newTheme)
   }, [])
 
+  const handleWidthChange = useCallback((newWidth) => {
+    setWidth(newWidth)
+  }, [])
+
   // Handle search result click - navigate to file with line anchor
   const handleSearchResultClick = useCallback((result) => {
     // Navigate to the file, potentially with a line anchor
@@ -219,8 +226,10 @@ export function App() {
         absolutePath={absolutePath}
         currentUrl={currentUrl}
         currentTheme={theme}
+        currentWidth={width}
         onNavigate={handleNavigate}
         onThemeChange={handleThemeChange}
+        onWidthChange={handleWidthChange}
         onOpenFilePicker={() => setFilePickerOpen(true)}
         onSearchResultClick={handleSearchResultClick}
         searchInputRef={searchInputRef}
