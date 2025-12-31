@@ -750,7 +750,7 @@ describe('createServer', () => {
       expect(html).toContain('/_glimpse/raw/video.mp4')
     })
 
-    it('renders PDF files with PDF.js viewer in Glimpse UI', async () => {
+    it('renders PDF files with embedded iframe in Glimpse UI', async () => {
       const pdfData = Buffer.from('%PDF-1.4 fake content')
       await writeFile(join(testDir, 'document.pdf'), pdfData)
 
@@ -766,10 +766,9 @@ describe('createServer', () => {
       const html = await response.text()
       expect(html).toContain('<!DOCTYPE html>')
       expect(html).toContain('pdf-viewer')
-      // Must use embedded PDF.js viewer with the file URL encoded as query param
-      // The iframe src must point to PDF.js viewer with file= parameter
-      expect(html).toMatch(/iframe[^>]+src="https:\/\/mozilla\.github\.io\/pdf\.js\/web\/viewer\.html\?file=/)
-      expect(html).toContain(encodeURIComponent('/_glimpse/raw/document.pdf'))
+      // Uses browser's built-in PDF viewer via iframe pointing to raw file
+      expect(html).toContain('<iframe')
+      expect(html).toContain('/_glimpse/raw/document.pdf')
     })
 
     it('serves raw files at /_glimpse/raw/ path', async () => {
