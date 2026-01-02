@@ -969,6 +969,8 @@ body {
   /* Reduce header padding on mobile */
   .app-header {
     padding: 8px 12px;
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   /* Stack header elements better on mobile */
@@ -979,6 +981,8 @@ body {
   .header-center {
     max-width: none;
     margin: 0 8px;
+    flex: 1 1 auto;
+    min-width: 120px;
   }
 
   .header-right {
@@ -1010,5 +1014,48 @@ body {
     margin: -16px;
     width: calc(100% + 32px);
     height: calc(100% + 32px);
+  }
+
+  /* Hide width slider on mobile - not useful on narrow screens */
+  .width-slider {
+    display: none;
+  }
+
+  /* Hide breadcrumbs on mobile to save space */
+  .breadcrumbs {
+    display: none;
+  }
+
+  /* Simplify theme toggle - show icon only, hide text */
+  .theme-toggle-button .theme-name {
+    display: none;
+  }
+
+  .theme-toggle-button {
+    padding: 4px 8px;
+  }
+
+  /* Simplify copy button - show icon only on mobile */
+  .copy-button {
+    padding: 4px 8px;
+    font-size: 14px;
+  }
+
+  /* Ensure header sections don't overflow */
+  .header-left,
+  .header-right {
+    flex-shrink: 0;
+  }
+
+  /* Smaller search input on mobile */
+  .search-input {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  /* Compact logo on mobile */
+  .header-logo {
+    font-size: 14px;
+    padding: 4px 6px;
   }
 }
