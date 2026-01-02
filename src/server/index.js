@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { readFile, stat, readdir, access } from 'node:fs/promises'
-import { join, resolve, normalize, dirname, extname, relative } from 'node:path'
+import { join, resolve, normalize, dirname, extname, relative, basename } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
 import { timingSafeEqual } from 'node:crypto'
@@ -63,6 +63,16 @@ const CODE_EXTENSIONS = {
   '.cpp': 'cpp',
   '.hpp': 'cpp',
   '.cc': 'cpp',
+  '.rb': 'ruby',
+  '.php': 'php',
+  '.sql': 'sql',
+}
+
+// Files without extensions that have a known language
+const FILENAME_LANGUAGES = {
+  'dockerfile': 'dockerfile',
+  'makefile': 'makefile',
+  'cmakelists.txt': 'cmake',
 }
 
 // Extensions for images that should be displayed in img tags
@@ -138,12 +148,21 @@ function isPdfExtension(ext) {
 }
 
 /**
- * Get the Shiki language identifier for a file extension.
- * @param {string} ext
+ * Get the Shiki language identifier for a file.
+ * @param {string} ext - File extension (e.g., '.js')
+ * @param {string} [filename] - Full filename for extensionless files (e.g., 'Dockerfile')
  * @returns {string} Language identifier or 'text' for unknown extensions
  */
-function getLanguageForExtension(ext) {
-  return CODE_EXTENSIONS[ext.toLowerCase()] || 'text'
+function getLanguageForExtension(ext, filename) {
+  // Check extension first
+  if (ext && CODE_EXTENSIONS[ext.toLowerCase()]) {
+    return CODE_EXTENSIONS[ext.toLowerCase()]
+  }
+  // Check filename for extensionless files like Dockerfile
+  if (filename && FILENAME_LANGUAGES[filename.toLowerCase()]) {
+    return FILENAME_LANGUAGES[filename.toLowerCase()]
+  }
+  return 'text'
 }
 
 /**
@@ -759,7 +778,8 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth, render
 
         // All other files (code/text)
         const content = await readFile(fullPath, 'utf-8')
-        const language = getLanguageForExtension(ext)
+        const filename = basename(fullPath)
+        const language = getLanguageForExtension(ext, filename)
         const html = await highlightCode(content, language)
         return c.json({
           contentType: 'code',

@@ -15,7 +15,7 @@ async function getHighlighter() {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighter({
       themes: ['github-dark'],
-      langs: ['javascript', 'typescript', 'python', 'bash', 'json', 'html', 'css', 'markdown', 'yaml', 'rust', 'go', 'java', 'c', 'cpp'],
+      langs: ['javascript', 'typescript', 'python', 'bash', 'json', 'html', 'css', 'markdown', 'yaml', 'rust', 'go', 'java', 'c', 'cpp', 'dockerfile', 'shell', 'sql', 'ruby', 'php'],
     })
   }
   return highlighterPromise

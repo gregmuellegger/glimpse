@@ -133,6 +133,21 @@ describe('content API endpoint', () => {
       expect(data.language).toBe('text')
     })
 
+    it('returns language "dockerfile" for Dockerfile (no extension)', async () => {
+      await writeFile(join(testDir, 'Dockerfile'), 'FROM node:20\nRUN npm install')
+
+      const { start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/content?path=/Dockerfile`)
+
+      const data = await response.json()
+      expect(data.contentType).toBe('code')
+      expect(data.language).toBe('dockerfile')
+      expect(data.html).toContain('shiki')
+    })
+
     it('returns syntax-highlighted HTML for JavaScript files', async () => {
       await writeFile(join(testDir, 'script.js'), 'const x = 1;')
 
