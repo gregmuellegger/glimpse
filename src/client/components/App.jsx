@@ -303,6 +303,7 @@ export function App() {
           isOpen={sidebarOpen}
           expandedPaths={expandedPaths}
           navigate={navigate}
+          onOpenFilePicker={() => setFilePickerOpen(true)}
         />
         <main class="app-content">
           <Content content={content.value} onFileClick={handleFileClick} />

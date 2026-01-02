@@ -130,7 +130,7 @@ export function SearchInput({ navigate, inputRef }) {
         type="text"
         ref={actualInputRef}
         class="search-input"
-        placeholder="Search files..."
+        placeholder="Fulltext search (/ or Ctrl+Shift+F)"
         value={query}
         onInput={handleInputChange}
         onKeyDown={handleKeyDown}
