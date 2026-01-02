@@ -1032,12 +1032,16 @@ body {
   }
 
   .theme-toggle-button {
-    padding: 4px 8px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
   }
 
   /* Simplify copy button - show icon only on mobile */
   .copy-button {
-    padding: 4px 8px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
     font-size: 14px;
   }
 
@@ -1056,6 +1060,81 @@ body {
   /* Compact logo on mobile */
   .header-logo {
     font-size: 14px;
-    padding: 4px 6px;
+    min-height: 44px;
+    padding: 8px 12px;
+  }
+
+  /* ============================================
+     Touch Targets - 44x44px minimum for mobile
+     WCAG 2.1 Success Criterion 2.5.5
+     ============================================ */
+
+  /* Hamburger button - primary navigation control */
+  .hamburger-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+  }
+
+  /* Sidebar toggle button - expanded and collapsed states */
+  .sidebar-toggle-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+  }
+
+  /* Sidebar search/quick open button */
+  .sidebar-search-button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+  }
+
+  /* Collapsed sidebar controls already have 32x32, bump to 44x44 */
+  .sidebar-collapsed-controls .sidebar-toggle-button,
+  .sidebar-collapsed-controls .sidebar-search-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* File tree items - ensure tappable height */
+  .tree-node-label {
+    min-height: 44px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  /* Search results - ensure tappable height */
+  .search-result {
+    min-height: 44px;
+    padding: 12px;
+  }
+
+  /* File picker items - ensure tappable height */
+  .picker-item {
+    min-height: 44px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
+  }
+
+  /* Theme dropdown options */
+  .theme-option {
+    min-height: 44px;
+    padding: 12px;
+  }
+
+  /* Copy dropdown options */
+  .copy-option {
+    min-height: 44px;
+    padding: 12px;
+  }
+
+  /* Directory listing items */
+  .directory-item {
+    min-height: 44px;
+    padding: 12px;
+    display: flex;
+    align-items: center;
   }
 }
