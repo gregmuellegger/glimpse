@@ -733,17 +733,19 @@ body {
   width: 100%;
 }
 
-/* PDF viewer - full width */
+/* PDF viewer - full width and height */
 .pdf-viewer.full-width {
   max-width: none;
   margin: -24px;
   width: calc(100% + 48px);
+  height: calc(100% + 48px);
+  min-height: calc(100vh - 100px);
 }
 
 .pdf-viewer iframe {
   display: block;
   width: 100%;
-  height: calc(100vh - 97px);
+  height: 100%;
   border: none;
 }
 

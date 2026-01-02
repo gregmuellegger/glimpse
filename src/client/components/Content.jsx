@@ -109,7 +109,6 @@ function PdfContent({ src }) {
     <div class="media-viewer pdf-viewer full-width">
       <iframe
         src={src}
-        style={{ width: '100%', height: '80vh', border: 'none' }}
         title="PDF viewer"
       />
     </div>
