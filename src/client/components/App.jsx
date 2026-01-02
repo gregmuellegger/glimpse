@@ -304,6 +304,7 @@ export function App() {
           expandedPaths={expandedPaths}
           navigate={navigate}
           onOpenFilePicker={() => setFilePickerOpen(true)}
+          onToggle={() => setSidebarOpen((prev) => !prev)}
         />
         <main class="app-content">
           <Content content={content.value} onFileClick={handleFileClick} />
