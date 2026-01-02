@@ -883,3 +883,72 @@ body {
   color: var(--text-secondary);
   font-size: 16px;
 }
+
+/* ============================================
+   Responsive Design - Mobile (< 768px)
+   Desktop-first approach: mobile overrides below
+   ============================================ */
+
+@media (max-width: 767px) {
+  /* Hide sidebar by default on mobile */
+  .app-sidebar {
+    display: none;
+  }
+
+  /* Also hide collapsed sidebar on mobile */
+  .app-sidebar-collapsed {
+    display: none;
+  }
+
+  /* Content takes full width on mobile */
+  .app-content {
+    width: 100%;
+    padding: 16px;
+  }
+
+  /* Reduce header padding on mobile */
+  .app-header {
+    padding: 8px 12px;
+  }
+
+  /* Stack header elements better on mobile */
+  .header-left {
+    gap: 8px;
+  }
+
+  .header-center {
+    max-width: none;
+    margin: 0 8px;
+  }
+
+  .header-right {
+    gap: 8px;
+  }
+
+  /* Adjust modal for mobile */
+  .modal-overlay {
+    padding-top: 10vh;
+  }
+
+  .file-picker {
+    width: 95%;
+    max-height: 70vh;
+  }
+
+  /* Reduce content padding for viewers */
+  .glimpse-content,
+  .code-viewer,
+  .media-viewer,
+  .directory-viewer,
+  .html-viewer,
+  .error-viewer {
+    max-width: 100%;
+  }
+
+  /* Adjust PDF viewer for mobile */
+  .pdf-viewer.full-width {
+    margin: -16px;
+    width: calc(100% + 32px);
+    height: calc(100% + 32px);
+  }
+}
