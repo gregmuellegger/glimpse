@@ -293,6 +293,7 @@ export function App() {
         onThemeChange={handleThemeChange}
         onWidthChange={handleWidthChange}
         onOpenFilePicker={() => setFilePickerOpen(true)}
+        onToggleSidebar={() => setSidebarOpen((prev) => !prev)}
         navigate={navigate}
         searchInputRef={searchInputRef}
       />
@@ -305,6 +306,7 @@ export function App() {
           navigate={navigate}
           onOpenFilePicker={() => setFilePickerOpen(true)}
           onToggle={() => setSidebarOpen((prev) => !prev)}
+          onCloseSidebar={() => setSidebarOpen(false)}
         />
         <main class="app-content">
           <Content content={content.value} onFileClick={handleFileClick} />

@@ -61,6 +61,24 @@ body {
   gap: 12px;
 }
 
+/* Hamburger button - hidden on desktop, visible on mobile */
+.hamburger-button {
+  display: none;
+  background: none;
+  border: 1px solid var(--border-primary);
+  color: var(--text-secondary);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+  line-height: 1;
+}
+
+.hamburger-button:hover {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
 .header-logo {
   background: none;
   border: none;
@@ -103,6 +121,16 @@ body {
 .breadcrumb-separator {
   color: var(--text-muted);
   user-select: none;
+}
+
+/* Sidebar container - used for overlay layout on mobile */
+.sidebar-container {
+  display: contents;
+}
+
+/* Sidebar backdrop - hidden on desktop, visible on mobile */
+.sidebar-backdrop {
+  display: none;
 }
 
 /* Sidebar */
@@ -890,6 +918,13 @@ body {
    ============================================ */
 
 @media (max-width: 767px) {
+  /* Show hamburger button on mobile */
+  .hamburger-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   /* Hide sidebar by default on mobile */
   .app-sidebar {
     display: none;
@@ -898,6 +933,31 @@ body {
   /* Also hide collapsed sidebar on mobile */
   .app-sidebar-collapsed {
     display: none;
+  }
+
+  /* Sidebar container for mobile overlay */
+  .sidebar-container {
+    display: contents;
+  }
+
+  /* Show sidebar as overlay when open */
+  .app-sidebar.app-sidebar-overlay {
+    display: flex;
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    z-index: 1001;
+    box-shadow: 4px 0 12px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Show backdrop when sidebar is open */
+  .sidebar-container .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5);
+    z-index: 1000;
   }
 
   /* Content takes full width on mobile */

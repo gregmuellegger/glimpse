@@ -13,8 +13,16 @@ import { FileTree } from './FileTree.jsx'
  * @param {function} props.navigate - SPA navigation function
  * @param {function} [props.onOpenFilePicker] - Handler to open file picker modal
  * @param {function} [props.onToggle] - Handler to toggle sidebar open/closed
+ * @param {function} [props.onCloseSidebar] - Handler to close sidebar (called after file selection on mobile)
  */
-export function Sidebar({ files, currentPath, isOpen, expandedPaths, navigate, onOpenFilePicker, onToggle }) {
+export function Sidebar({ files, currentPath, isOpen, expandedPaths, navigate, onOpenFilePicker, onToggle, onCloseSidebar }) {
+  // Wrap navigate to close sidebar after file selection (for mobile)
+  const wrappedNavigate = (path) => {
+    navigate(path)
+    if (onCloseSidebar) {
+      onCloseSidebar()
+    }
+  }
   // Collapsed state: show narrow sidebar with toggle button
   if (!isOpen) {
     return (
@@ -44,40 +52,43 @@ export function Sidebar({ files, currentPath, isOpen, expandedPaths, navigate, o
   }
 
   return (
-    <aside class="app-sidebar">
-      <div class="sidebar-header">
-        <span class="sidebar-title">Files</span>
-        <div class="sidebar-header-actions">
-          {onOpenFilePicker && (
-            <button
-              class="sidebar-search-button"
-              onClick={onOpenFilePicker}
-              title="Quick open (Ctrl+P)"
-              aria-label="Quick open file picker"
-            >
-              <span class="search-icon">&#x1F50D;</span>
-            </button>
-          )}
-          {onToggle && (
-            <button
-              class="sidebar-toggle-button"
-              onClick={onToggle}
-              title="Collapse sidebar (b)"
-              aria-label="Collapse sidebar"
-            >
-              <span class="toggle-icon">&#x25C0;</span>
-            </button>
-          )}
+    <div class="sidebar-container">
+      <div class="sidebar-backdrop" onClick={onToggle} />
+      <aside class="app-sidebar app-sidebar-overlay">
+        <div class="sidebar-header">
+          <span class="sidebar-title">Files</span>
+          <div class="sidebar-header-actions">
+            {onOpenFilePicker && (
+              <button
+                class="sidebar-search-button"
+                onClick={onOpenFilePicker}
+                title="Quick open (Ctrl+P)"
+                aria-label="Quick open file picker"
+              >
+                <span class="search-icon">&#x1F50D;</span>
+              </button>
+            )}
+            {onToggle && (
+              <button
+                class="sidebar-toggle-button"
+                onClick={onToggle}
+                title="Collapse sidebar (b)"
+                aria-label="Collapse sidebar"
+              >
+                <span class="toggle-icon">&#x25C0;</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
-      <div class="sidebar-content">
-        <FileTree
-          files={files}
-          currentPath={currentPath}
-          expandedPaths={expandedPaths}
-          navigate={navigate}
-        />
-      </div>
-    </aside>
+        <div class="sidebar-content">
+          <FileTree
+            files={files}
+            currentPath={currentPath}
+            expandedPaths={expandedPaths}
+            navigate={wrappedNavigate}
+          />
+        </div>
+      </aside>
+    </div>
   )
 }

@@ -20,12 +20,21 @@ export function Header({
   onThemeChange,
   onWidthChange,
   onOpenFilePicker,
+  onToggleSidebar,
   navigate,
   searchInputRef,
 }) {
   return (
     <header class="app-header">
       <div class="header-left">
+        <button
+          class="hamburger-button"
+          onClick={onToggleSidebar}
+          title="Toggle sidebar (b)"
+          aria-label="Toggle sidebar"
+        >
+          {'\u2630'}
+        </button>
         <button
           class="header-logo"
           onClick={onOpenFilePicker}
