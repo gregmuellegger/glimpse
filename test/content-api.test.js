@@ -132,6 +132,22 @@ describe('content API endpoint', () => {
       expect(data.content).toBe('some config content')
       expect(data.language).toBe('text')
     })
+
+    it('returns syntax-highlighted HTML for JavaScript files', async () => {
+      await writeFile(join(testDir, 'script.js'), 'const x = 1;')
+
+      const { start } = createServer({ rootPath: testDir })
+      server = await start({ port: 0, host: '127.0.0.1' })
+
+      const port = server.address().port
+      const response = await fetch(`http://127.0.0.1:${port}/_glimpse/api/content?path=/script.js`)
+
+      const data = await response.json()
+      expect(data.contentType).toBe('code')
+      expect(data.html).toBeDefined()
+      expect(data.html).toContain('shiki')
+      expect(data.html).toContain('<span')
+    })
   })
 
   describe('image files', () => {

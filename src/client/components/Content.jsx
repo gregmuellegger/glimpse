@@ -50,9 +50,20 @@ function MarkdownContent({ html }) {
 
 /**
  * Renders code content with syntax highlighting.
- * For now, renders a simple pre/code block. Monaco integration later.
+ * Uses pre-highlighted HTML from the server (Shiki).
  */
-function CodeContent({ content, language }) {
+function CodeContent({ html, content, language }) {
+  // Prefer pre-highlighted HTML from server
+  if (html) {
+    return (
+      <div
+        class="code-viewer"
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    )
+  }
+
+  // Fallback to raw content if no HTML provided
   return (
     <div class="code-viewer">
       <pre>
@@ -190,7 +201,7 @@ export function Content({ content, onFileClick }) {
       return <MarkdownContent html={content.html} />
 
     case RENDERER_TYPES.CODE:
-      return <CodeContent content={content.content} language={content.language} />
+      return <CodeContent html={content.html} content={content.content} language={content.language} />
 
     case RENDERER_TYPES.IMAGE:
       return <ImageContent src={content.src} />

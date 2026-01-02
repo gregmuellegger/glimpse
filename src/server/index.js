@@ -760,9 +760,11 @@ export function createServer({ rootPath, excludePatterns = [], basicAuth, render
         // All other files (code/text)
         const content = await readFile(fullPath, 'utf-8')
         const language = getLanguageForExtension(ext)
+        const html = await highlightCode(content, language)
         return c.json({
           contentType: 'code',
           content,
+          html,
           language,
         })
       }
