@@ -1,5 +1,8 @@
 # Glimpse
 
+> [!NOTE]
+> This is just yet a vibe coded tool to view files locally. It is far from complete and not much tested by humans. But it provides already some value for me. Feel free to have a look around but **do not expect a polished product**.
+
 A fast, keyboard-driven local file viewer that renders files in a browser. Optimized for markdown with diagrams, but handles code, PDFs, images, and videos too.
 
 ## Features
