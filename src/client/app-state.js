@@ -11,13 +11,15 @@ export { createCurrentPath, createFiles, createContent, createLoading, createScr
 
 /**
  * Fetch content from the API for a given path.
- * @param {string} path - The path to fetch content for
+ * @param {string} path - The path to fetch content for (hash anchors are stripped)
  * @param {{ loading: import('@preact/signals').Signal<boolean>, content: import('@preact/signals').Signal<object|null> }} signals
  */
 export async function fetchContent(path, { loading, content }) {
   loading.value = true
   try {
-    const encodedPath = encodeURIComponent(path)
+    // Strip hash anchor from path - the API only understands file paths
+    const pathWithoutHash = path.split('#')[0]
+    const encodedPath = encodeURIComponent(pathWithoutHash)
     const response = await fetch(`/_glimpse/api/content?path=${encodedPath}`)
     const data = await response.json()
     content.value = data
