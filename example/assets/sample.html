@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sample HTML Page</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 2rem;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: white;
+        }
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 16px;
+            padding: 2rem;
+            margin: 1rem 0;
+        }
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+        .badge {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 0.25rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.875rem;
+            margin-right: 0.5rem;
+        }
+        a {
+            color: #ffd700;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>Welcome!</h1>
+        <p>This is a sample HTML file served by Glimpse.</p>
+        <p>
+            <span class="badge">HTML</span>
+            <span class="badge">CSS</span>
+            <span class="badge">Glimpse</span>
+        </p>
+    </div>
+
+    <div class="card">
+        <h2>Features</h2>
+        <ul>
+            <li>HTML files are served as-is</li>
+            <li>No template wrapping</li>
+            <li>Full styling support</li>
+        </ul>
+    </div>
+
+    <div class="card">
+        <h2>Navigation</h2>
+        <p>
+            <a href="/">← Back to README</a>
+        </p>
+    </div>
+</body>
+</html>
